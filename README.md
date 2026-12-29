@@ -84,6 +84,7 @@ Add `--json` to see the raw readings, or `--card result.png` to save the picture
 |---|---|
 | Memory full | macOS memory pressure, and how much is moving to and from swap right now |
 | One app using the processor, or too many things at once | processor time used by each process during the check |
+| Short burst, or busy for hours | that process's total processor time, compared with how long it has been open |
 | Browser with a lot open | number of page processes, and their memory |
 | Disk almost full | free space, as Finder counts it |
 | Hot and slowed down | the heat level macOS reports |
@@ -95,6 +96,7 @@ Add `--json` to see the raw readings, or `--card result.png` to save the picture
 
 ## What it cannot tell you
 
+- It can only say whether a program has been busy for long when the numbers are clear. Otherwise it says nothing about it.
 - It only sees the seconds it watches. If the Mac is slow now and then, run it while it is slow.
 - It cannot see a slow internet connection or a failing disk.
 - It cannot read the Login Items list, so it may count too few startup helpers.
@@ -115,7 +117,7 @@ Add `--json` to see the raw readings, or `--card result.png` to save the picture
 Mac only for now. LapDoc must be open, but its window can be closed. Watching is done in three steps, and each runs only when the one before asks for it:
 
 1. **A glance** every 30 seconds at a few numbers macOS already keeps. On the Mac it was tested on, this used about 0.2% of one processor core.
-2. **One full check**, when three glances in a row look slow.
+2. **One full check**, when it has looked slow for three minutes without a break, so a short burst is ignored.
 3. **A closer look at the browser**, only when a browser is the main problem. If one page stands out, the card says how much it uses. macOS doesn't say which tab that is, so in Chrome and Firefox it tells you where to look.
 
 A card only appears for a clear problem. After one, it stays quiet for an hour, and for six hours about the same thing. It never closes anything by itself.

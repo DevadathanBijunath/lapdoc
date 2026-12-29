@@ -56,10 +56,26 @@ public struct Measurements: Codable, Equatable, Sendable {
         public var memoryBytes: Double
         /// Browser page processes (tabs, frames, extensions). Not the same as a tab count.
         public var pageProcesses: Int
+        /// The part of it doing most of the work, when one part is.
+        public var hardest: Worker?
         public init(name: String, kind: Kind = .app, bundleID: String? = nil, coresUsed: Double = 0,
-                    memoryBytes: Double = 0, pageProcesses: Int = 0) {
+                    memoryBytes: Double = 0, pageProcesses: Int = 0, hardest: Worker? = nil) {
+            self.hardest = hardest
             self.name = name; self.kind = kind; self.bundleID = bundleID; self.coresUsed = coresUsed
             self.memoryBytes = memoryBytes; self.pageProcesses = pageProcesses
+        }
+    }
+
+    /// One process, now and over its whole life. This tells a short burst from something that has been busy for hours.
+    public struct Worker: Codable, Equatable, Sendable {
+        public var coresUsed: Double
+        /// Processor time since it started.
+        public var totalCoreSeconds: Double
+        public var openSeconds: Double
+        /// `openSeconds` without the time the Mac may have been asleep.
+        public var awakeSeconds: Double
+        public init(coresUsed: Double, totalCoreSeconds: Double, openSeconds: Double, awakeSeconds: Double) {
+            self.coresUsed = coresUsed; self.totalCoreSeconds = totalCoreSeconds; self.openSeconds = openSeconds; self.awakeSeconds = awakeSeconds
         }
     }
 

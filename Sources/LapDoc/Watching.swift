@@ -31,7 +31,7 @@ import SystemReader
     }
     private func start() {
         guard Example.named(in: args) == nil else { return }      // real alerts must not mix with made-up readings
-        watcher = Watcher(); pulse = Pulse()
+        watcher = Watcher(patience: args.contains("--watch-fast") ? 6 : nil); pulse = Pulse()
         let t = DispatchSource.makeTimerSource(queue: .main)
         t.schedule(deadline: .now() + every, repeating: every, leeway: .milliseconds(Int(every * 200)))     // lets macOS group it with other work
         t.setEventHandler { [weak self] in MainActor.assumeIsolated { self?.glance() } }
@@ -50,11 +50,11 @@ import SystemReader
             guard isOn, watcher.shouldTell(d, at: ProcessInfo.processInfo.systemUptime) else { return }
             var page: HeavyPage?
             if let id = d.browserToInspect { page = await Task.detached(priority: .utility) { await BrowserLook.heaviestPage(in: id) }.value }
-            if isOn, !NSApp.isActive { tell(d, m, page: page) }
+            if isOn, !NSApp.isActive { tell(d, m, page: page, slowFor: watcher.slowFor(at: ProcessInfo.processInfo.systemUptime)) }
         }
     }
-    private func tell(_ d: Diagnosis, _ m: Measurements, page: HeavyPage?) {
-        guard let notice = Notice(d, page: page) else { return }
+    private func tell(_ d: Diagnosis, _ m: Measurements, page: HeavyPage?, slowFor: Double = 0) {
+        guard let notice = Notice(d, page: page, slowFor: slowFor) else { return }
         card.show(notice, mood: d.mood, isExample: Example.named(in: args) != nil) { [weak self] in self?.show(d, m) }
     }
 }

@@ -96,13 +96,13 @@ public enum SystemReader {
 
     // MARK: - Processes
 
-    struct Proc { var pid: Int32; var cpuSeconds: Double; var residentBytes: Double; var path: String }
+    struct Proc { var pid: Int32; var cpuSeconds: Double; var residentBytes: Double; var openSeconds: Double; var path: String }
 
     /// `ps` ships with macOS and may read every process; an ordinary app may only read its own user's.
     static func processes() -> [Int32: Proc]? {
         let task = Process(), pipe = Pipe()
         task.executableURL = URL(fileURLWithPath: "/bin/ps")
-        task.arguments = ["-axo", "pid=,time=,rss=,comm="]
+        task.arguments = ["-axo", "pid=,time=,rss=,etime=,comm="]
         task.environment = ["LC_ALL": "C"]
         task.standardOutput = pipe; task.standardError = FileHandle.nullDevice
         guard (try? task.run()) != nil else { return nil }
@@ -113,9 +113,9 @@ public enum SystemReader {
     }
 
     static func parse(_ line: Substring) -> Proc? {
-        let f = line.split(separator: " ", maxSplits: 3, omittingEmptySubsequences: true)
-        guard f.count == 4, let pid = Int32(f[0]), let rss = Double(f[2]) else { return nil }
-        return Proc(pid: pid, cpuSeconds: cpuTime(f[1]), residentBytes: rss * 1024, path: f[3].trimmingCharacters(in: .whitespaces))
+        let f = line.split(separator: " ", maxSplits: 4, omittingEmptySubsequences: true)
+        guard f.count == 5, let pid = Int32(f[0]), let rss = Double(f[2]) else { return nil }
+        return Proc(pid: pid, cpuSeconds: cpuTime(f[1]), residentBytes: rss * 1024, openSeconds: cpuTime(f[3]), path: f[4].trimmingCharacters(in: .whitespaces))
     }
 
     /// "12:34.56" or "1-02:03:04" to seconds.
@@ -146,6 +146,8 @@ public enum SystemReader {
         for app in NSWorkspace.shared.runningApplications { // Tools can start hidden copies of an app; prefer the one the person actually sees.
             if let p = app.bundleURL?.path, running[p]?.activationPolicy != .regular { running[p] = app } }
         let ownApp = Bundle.main.bundlePath, ownPid = getpid()
+        let boot: timeval? = sysctl("kern.boottime")
+        let asleep = max(0, boot.map { Date().timeIntervalSince1970 - Double($0.tv_sec) - ProcessInfo.processInfo.systemUptime } ?? .infinity)
 
         var groups: [String: Measurements.AppUsage] = [:]
         for p in b.values where p.pid != ownPid && !(ownApp.hasSuffix(".app") && p.path.hasPrefix(ownApp)) {
@@ -168,11 +170,15 @@ public enum SystemReader {
             var g = groups[key] ?? .init(name: name, kind: kind)
             if let app, let id, app.activationPolicy == .regular, !neverQuit.contains(id) { g.bundleID = id }
             g.coresUsed += cores
+            if cores > g.hardest?.coresUsed ?? 0 {
+                g.hardest = .init(coresUsed: cores, totalCoreSeconds: p.cpuSeconds, openSeconds: p.openSeconds, awakeSeconds: max(0, p.openSeconds - asleep))
+            }
             g.memoryBytes += footprint(p.pid) ?? p.residentBytes
             if kind == .browser, isPage(p.path) { g.pageProcesses += 1 }
             groups[key] = g
         }
-        return Array(groups.values)
+        // Says nothing about the whole when the work is spread over many parts.
+        return groups.values.map { g in var g = g; if (g.hardest?.coresUsed ?? 0) < g.coresUsed * 0.6 { g.hardest = nil }; return g }
     }
 
     /// "/Applications/A.app/…/B Helper.app/…" → "/Applications/A.app", so helpers count towards their app.

@@ -20,19 +20,23 @@ public struct Glance: Equatable, Sendable {
 /// Decides when a full check is worth its cost, and when a person is worth interrupting. Pure, like the rules.
 public struct Watcher: Sendable {
     public static let every = 30.0
-    static let patience = 3                     // slow glances in a row, so a short burst is ignored
+    static let patience = 3 * 60.0              // it has to stay slow this long, so a short burst is ignored
     static let restAfterLook = 10 * 60.0        // nothing worth saying was found
     static let restAfterTelling = 60 * 60.0
     static let sameAgain = 6 * 60 * 60.0        // the same cause, such as a full disk
-    private var streak = 0, restUntil = -Double.infinity
+    private let patience: Double
+    private var slowSince: Double?, restUntil = -Double.infinity
     private var told: [Cause: Double] = [:]
-    public init() {}
+    public init(patience: Double? = nil) { self.patience = patience ?? Self.patience }
+
+    /// How long it has looked slow without a break.
+    public func slowFor(at now: Double) -> Double { slowSince.map { now - $0 } ?? 0 }
 
     /// True when it is time for one full check. `now` is in seconds, from any fixed start.
     public mutating func see(_ g: Glance, at now: Double) -> Bool {
-        streak = g.looksSlow ? streak + 1 : 0
-        guard streak >= Self.patience, now >= restUntil else { return false }
-        streak = 0; restUntil = now + Self.restAfterLook
+        slowSince = g.looksSlow ? slowSince ?? now : nil
+        guard slowSince != nil, slowFor(at: now) >= patience, now >= restUntil else { return false }
+        restUntil = now + Self.restAfterLook
         return true
     }
 
@@ -70,10 +74,11 @@ public struct HeavyPage: Equatable, Sendable {
 /// What the small card says.
 public struct Notice: Equatable, Sendable {
     public var title: String, detail: String
-    public init?(_ d: Diagnosis, page: HeavyPage? = nil) {
+    public init?(_ d: Diagnosis, page: HeavyPage? = nil, slowFor: Double = 0) {
         guard let lead = d.lead else { return nil }
         title = lead.title
-        if let advice = page?.advice { detail = advice; return }
+        let long = slowFor >= 120 ? "Your Mac has been struggling for about \(Diagnoser.time(slowFor))." : nil
+        if let advice = page?.advice { detail = [long, advice].compactMap { $0 }.joined(separator: " "); return }
         let why = lead.cause == .memoryFull || lead.cause == .busyOverall ? lead.evidence.last : lead.evidence.first
         let next: String? = switch lead.fix.action {
         case .advice: lead.fix.title
@@ -81,7 +86,7 @@ public struct Notice: Equatable, Sendable {
         case .quitApp(_, let name): "Closing \(name) could help, if you've finished with it."
         default: nil
         }
-        detail = [why, next].compactMap { $0 }.joined(separator: " ")
+        detail = [long, why, next].compactMap { $0 }.joined(separator: " ")
     }
 }
 

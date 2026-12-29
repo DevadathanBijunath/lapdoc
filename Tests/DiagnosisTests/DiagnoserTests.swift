@@ -149,7 +149,7 @@ enum DiagnoserTests {
     }
 
     static func parsesPs() {
-        let p = SystemReader.parse("  411 1204:33.50 567000 /Applications/Google Chrome.app/Contents/A Helper (Renderer).app/Contents/MacOS/x")
+        let p = SystemReader.parse("  411 1204:33.50 567000 1-02:00:00 /Applications/Google Chrome.app/Contents/A Helper (Renderer).app/Contents/MacOS/x")
         expect(p?.pid == 411 && p?.cpuSeconds == 72273.5)
         expect(SystemReader.outerApp(p!.path) == "/Applications/Google Chrome.app")
         expect(SystemReader.cpuTime("1-00:00:10") == 86410)

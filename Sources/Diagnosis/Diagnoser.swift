@@ -169,6 +169,7 @@ public enum Diagnoser {
                 out.append(Finding(
                     cause: .busyApp, title: mild ? "\(who) is working hard" : "\(who) is using a lot of the processor",
                     evidence: ["It is using about \(percent(share)) of this Mac's processing power."]
+                        + [top.hardest.flatMap(howLong)].compactMap { $0 }
                         + (mild ? ["There is plenty left for other apps, but it will use more battery."] : ["That's fine if you asked it to do something big."]),
                     confidence: weight >= 78 ? .sure : .likely, weight: weight,
                     fix: top.bundleID.map { quit(top.name, $0) }
@@ -197,6 +198,20 @@ public enum Diagnoser {
                 fix: Fix(.openActivityMonitor, "See what's running", "Opens Activity Monitor with everything that's running. Nothing is closed for you.")))
         }
         return out
+    }
+
+    /// Busy just now, or for a long time? Only says so when the numbers are clear. Sleep makes the average look lower,
+    /// so "a long time" has to hold with sleep counted, and "just now" has to hold without it.
+    static func howLong(_ w: Measurements.Worker) -> String? {
+        guard w.coresUsed >= 0.5, w.openSeconds > 0 else { return nil }
+        if w.openSeconds < 3 * 60 { return "It only started in the last few minutes, so this may pass." }
+        guard w.openSeconds >= 10 * 60 else { return nil }
+        if w.totalCoreSeconds / w.openSeconds >= w.coresUsed * 0.7 { return "It has been about this busy for most of the \(time(w.openSeconds)) since it started." }
+        if w.awakeSeconds >= 10 * 60, w.totalCoreSeconds / w.awakeSeconds < w.coresUsed * 0.2 { return "It is usually much quieter than this, so it may be a short burst." }
+        return nil
+    }
+    static func time(_ s: Double) -> String {
+        s < 90 * 60 ? "\(Int((s / 60).rounded())) minutes" : s < 36 * 3600 ? "\(Int((s / 3600).rounded())) hours" : "\(Int((s / 86_400).rounded())) days"
     }
 
     static func browserFinding(_ m: Measurements, memoryTrouble: Bool) -> Finding? {
