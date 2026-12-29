@@ -20,7 +20,7 @@ The first build downloads Microsoft's WebView2 package (about 10 MB) and checks 
 
 The rules and the pile have tests that need [Node](https://nodejs.org): `node windows/test/test.js`.
 
-- `LapDoc.exe --example memory` (or `healthy`, `disk`, `busy`, `unsure`) uses made-up readings.
+- `LapDoc.exe --example memory` (or `healthy`, `disk`, `busy`, `unsure`, `several`) uses made-up readings.
 - `LapDoc.exe --readings file.json` writes one set of real readings and stops. It lists the programs you have running, so look through it before sharing it.
 - `windows/test/dummy` is a small app that holds memory and refuses to close the first time, for testing that part without risking real work.
 

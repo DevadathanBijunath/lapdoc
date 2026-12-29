@@ -25,6 +25,9 @@ const taskManager = title => fix('taskManager', title, 'Opens Task Manager, whic
 const close = a => fix('close', 'Close ' + a.name,
   `This asks ${a.name} to close, the same as pressing its X. It may ask you to save first. If you still need ${a.name}, close some of its windows or tabs instead.`, a.id)
 
+// The app a finding is about, so its problems can be shown together. `uses` is what it takes, in a few words.
+const about = (a, uses) => ({ id: a.id || 'program:' + a.name, name: a.name, who: a.id ? a.name : 'A program called ' + a.name, uses })
+
 function impact(f) {
   if (f.confidence === 'sure') return 'Slowing it down'
   if (f.confidence === 'likely') return 'Probably slowing it'
@@ -57,10 +60,11 @@ function memoryFinding(m) {
   const size = a => a.memoryBytes, worth = a => a && a.memoryBytes >= Math.max(0.75 * GiB, mem.totalBytes * 0.1)
   const most = list => list.sort((a, b) => size(b) - size(a))[0]
   const app = most((m.apps || []).filter(a => a.id)), hidden = most((m.apps || []).filter(a => !a.id && a.kind === 'tool'))
-  let step = taskManager("See what's using memory")
-  if (worth(hidden) && size(hidden) > (app ? size(app) : 0)) evidence.push(`A program called ${hidden.name} is using the most, about ${gb(size(hidden))}.`)
-  else if (worth(app)) { evidence.push(`The biggest open app is ${app.name}, using about ${gb(size(app))}.`); step = close(app) }
-  return { cause: 'memoryFull', title: !certain ? 'Memory may be running short' : full || heavy ? 'Memory is full' : 'Memory is running short', evidence, confidence, weight, fix: step }
+  let step = taskManager("See what's using memory"), culprit
+  const blame = a => { culprit = about(a, gb(size(a)) + ' of memory') }
+  if (worth(hidden) && size(hidden) > (app ? size(app) : 0)) { evidence.push(`A program called ${hidden.name} is using the most, about ${gb(size(hidden))}.`); blame(hidden) }
+  else if (worth(app)) { evidence.push(`The biggest open app is ${app.name}, using about ${gb(size(app))}.`); step = close(app); blame(app) }
+  return { cause: 'memoryFull', title: !certain ? 'Memory may be running short' : full || heavy ? 'Memory is full' : 'Memory is running short', evidence, confidence, weight, fix: step, app: culprit }
 }
 
 // Work Windows does by itself. Always worth waiting for, and never something to switch off.
@@ -92,7 +96,7 @@ function cpuFindings(m, chores) {
       const mild = weight < LIMIT.problem, who = top.kind === 'tool' ? `A program called ${top.name}` : top.name
       out.push({ cause: 'busyApp', title: mild ? `${who} is working hard` : `${who} is using a lot of the processor`,
         evidence: [`It is using about ${percent(share)} of this PC's processing power.`, mild ? 'There is plenty left for other apps, but it will use more battery.' : "That's fine if you asked it to do something big."],
-        confidence: weight >= 78 ? 'sure' : 'likely', weight, fix: top.id ? close(top) : taskManager('Look at it in Task Manager') })
+        confidence: weight >= 78 ? 'sure' : 'likely', weight, fix: top.id ? close(top) : taskManager('Look at it in Task Manager'), app: about(top, percent(share) + ' of the processor') })
     }
   }
   const system = apps.find(a => a.kind === 'system')
@@ -112,7 +116,7 @@ function browserFinding(m, trouble) {
   if (!b || !(b.pageProcesses >= 40 || (b.memoryBytes >= 2 * GiB && b.memoryBytes >= total * 0.3))) return null
   return { cause: 'browserHeavy', title: `${b.name} has a lot open`,
     evidence: [`It is running ${b.pageProcesses} page processes for tabs and extensions, using about ${gb(b.memoryBytes)} of memory.`],
-    confidence: trouble ? 'likely' : 'maybe', weight: trouble ? 55 : 20, fix: fix('advice', `Close tabs you don't need in ${b.name}.`) }
+    confidence: trouble ? 'likely' : 'maybe', weight: trouble ? 55 : 20, fix: fix('advice', `Close tabs you don't need in ${b.name}.`), app: about(b) }
 }
 
 function diskFinding(d, trouble) {
@@ -189,8 +193,43 @@ function diagnose(m) {
     detail: `I watched for ${Math.round(m.seconds || 6)} seconds and saw nothing slowing this PC. If it feels slow later, check again while it's happening.` }
 }
 
+// ---- the answer as a person should meet it: one problem first, then what else, then the small print.
+// Nothing from the diagnosis is dropped. It is only put where it can be opened. The same as Sources/Diagnosis/Answer.swift.
+
+const SURENESS = { sure: "I'm sure this is slowing it down.", likely: 'This is probably the main reason.', maybe: "This could be the reason, but I'm not certain." }
+const isProblem = f => f.weight >= LIMIT.problem
+
+// "Edge is using about 3.2 GB of memory and has a lot open."
+function shortReason(lead, same) {
+  const every = [lead, ...same], uses = every.map(f => f.app && f.app.uses).filter(Boolean)
+  if (!uses.length) return lead.evidence[0] || ''
+  let does = 'is using about ' + uses.join(' and ')
+  if (uses.length < every.length) does += (uses.length === 1 ? ' and ' : ', and ') + 'has a lot open'
+  return `${lead.title.includes(lead.app.name) ? 'It' : lead.app.who} ${does}.`
+}
+function topic(group) {
+  const [f] = group, fixes = []
+  for (const g of group) if (!fixes.some(x => x.title === g.fix.title)) fixes.push(g.fix)
+  return { id: f.app ? 'app:' + f.app.id : f.cause, title: group.length > 1 ? `${f.app.name}: ${group.length} things` : f.title, fixes,
+    reasons: [...group.flatMap(g => g.evidence), ...(f.confidence === 'maybe' && isProblem(f) ? ["I'm not certain this is slowing it down."] : [])] }
+}
+function answer(d) {
+  const { lead, others, couldNotCheck: missing } = d
+  // Everything about the main app belongs to the main answer, so it is never listed again below.
+  const mine = lead && lead.app ? others.filter(f => f.app && f.app.id === lead.app.id) : [], groups = []
+  for (const f of others) if (!mine.includes(f)) { const g = f.app && groups.find(g => g[0].app && g[0].app.id === f.app.id); if (g) g.push(f); else groups.push([f]) }
+  const cut = d.detail.indexOf('. '), parts = cut < 0 ? [d.detail] : [d.detail.slice(0, cut + 1), d.detail.slice(cut + 2)]
+  const blind = missing.some(s => ['Memory', 'Processor', 'Open apps'].includes(s))
+  let doubt = null
+  if (lead) doubt = lead.confidence === 'maybe' ? SURENESS.maybe : blind ? "I couldn't check everything, so there may be another reason." : null
+  else if (d.verdict === 'healthy' && missing.length) doubt = String(missing) === 'Heat' ? "I can't check for heat on Windows." : "I couldn't check everything."
+  return { headline: d.headline, reason: lead ? shortReason(lead, mine.filter(isProblem)) : parts[0], doubt, fix: lead ? lead.fix : null, more: groups.filter(g => g.some(isProblem)).map(topic),
+    details: { why: lead ? [...lead.evidence, ...mine.flatMap(f => [...f.evidence, ...(f.fix.action === 'advice' ? [f.fix.title] : [])])] : parts.slice(1), sureness: lead ? SURENESS[lead.confidence] : null,
+      tips: groups.filter(g => !g.some(isProblem)).map(topic), fine: d.checkedAndFine, missing } }
+}
+
 // Made-up readings for pictures and design work. Always labelled in the window.
-const EXAMPLES = ['healthy', 'memory', 'disk', 'busy', 'unsure']
+const EXAMPLES = ['healthy', 'memory', 'disk', 'busy', 'unsure', 'several']
 function example(name, closed = []) {
   const app = (id, name, gib, o = {}) => ({ id: 'example.' + id, name, kind: 'app', coresUsed: 0, memoryBytes: gib * GiB, pageProcesses: 0, ...o })
   const m = { memory: { totalBytes: 8 * GiB, availableBytes: 3.6 * GiB, commitBytes: 6 * GiB, commitLimitBytes: 12 * GiB, trafficBytesPerSecond: 0.2 * MiB, low: false }, cpu: { cores: 8, busy: 0.14 },
@@ -205,10 +244,16 @@ function example(name, closed = []) {
   if (name === 'disk') m.disk.freeBytes = 3.1 * GiB
   if (name === 'busy') { m.cpu.busy = closed.length ? 0.12 : 0.82; m.apps = [app('export', 'Video Export', 1, { coresUsed: 5.1 })] }
   if (name === 'unsure') m.memory = null
+  if (name === 'several') {     // three of the problems come from the same app
+    m.memory = { totalBytes: 8 * GiB, availableBytes: 0.35 * GiB, commitBytes: 12 * GiB, commitLimitBytes: 16 * GiB, trafficBytesPerSecond: 48 * MiB, low: false }; m.cpu.busy = 0.71
+    m.apps = [app('browser', 'Edge', 3.4, { kind: 'browser', coresUsed: 2.6, pageProcesses: 52 }), app('photos', 'Photos', 1.1), app('music', 'Media Player', 0.6), app('notes', 'Notepad', 0.4)]
+    m.disk.freeBytes = 11 * GiB; m.batterySaver = true; m.uptimeDays = 23; m.startupApps = 14
+    if (closed.includes('example.browser')) { m.memory = { ...m.memory, availableBytes: 3.4 * GiB, commitBytes: 7 * GiB, trafficBytesPerSecond: 0.2 * MiB }; m.cpu.busy = 0.12 }
+  }
   m.apps = m.apps.filter(a => !closed.includes(a.id))
   return m
 }
 
-root.Rules = { diagnose, example, EXAMPLES, LIMIT, GiB, MiB, gb, mb, percent }
+root.Rules = { diagnose, answer, example, EXAMPLES, LIMIT, GiB, MiB, gb, mb, percent }
 if (typeof module !== 'undefined') module.exports = root.Rules
 })(typeof window === 'undefined' ? globalThis : window)

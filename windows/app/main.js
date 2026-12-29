@@ -23,7 +23,7 @@ function size() {
 function paint() {
   const k = size(), c = pen(stage), s = scale(), f = floor()
   c.setTransform(k, 0, 0, k, 0, 0); c.clearRect(0, 0, stage.width, stage.height); c.translate(f[0], f[1]); c.scale(s, s)
-  bunny.draw(c, Draw.LOOK); Draw.pile(c, pile, loads, bunny.calm ? 0 : Math.floor(bunny.t * 7))
+  bunny.draw(c, Draw.LOOK); Draw.pile(c, pile, loads, bunny.calm ? 0 : Math.floor(bunny.t * 7), true, true)
 }
 let awake = () => !!measuring || (front && !document.hidden)
 function beat(now) {
@@ -197,7 +197,6 @@ function drawLive() {
 const el = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...kids); return e }
 const button = (text, cls, f) => { const b = el('button', cls, text); b.onclick = f; return b }
 const list = a => a.map((s, i) => i && !s.startsWith('Windows') ? s[0].toLowerCase() + s.slice(1) : s).join(', ') + '.'
-const SURENESS = { sure: "I'm sure this is slowing it down.", likely: 'This is probably the main reason.', maybe: "This could be the reason, but I'm not certain." }
 
 function show() {
   const scene = phase === 'ready' ? 'night' : phase === 'checking' ? 'day' : Draw.sceneOf(answer)
@@ -212,26 +211,49 @@ function looking() {
   const line = s => el('div', 'line', s, el('b', ''))
   return el('section', 'live', el('h1', '', reason ? 'Checking again…' : 'Looking around…'), line('Processor'), el('canvas'), line('Moving between memory and disk'), el('canvas'), el('div', 'facts'))
 }
+// One headline, one short reason, one button. Everything else opens on a click.
 function result(d) {
-  const s = el('section', 'result'), row = el('div', 'row')
+  const a = Rules.answer(d), s = el('section', 'result'), f = a.fix, acts = f && f.action !== 'advice'
   if (exampleName) s.append(el('p', 'tag', 'Example readings, not this PC'))
-  s.append(el('h1', '', d.headline), el('div', 'why', ...(d.lead ? [...d.lead.evidence, SURENESS[d.lead.confidence]] : [d.detail]).map(t => el('p', '', t))))
-  const f = d.lead && d.lead.fix
-  if (f && f.action === 'advice') s.append(el('p', 'do', f.title))
-  if (f && f.action !== 'advice') row.append(button(f.title + '…', 'main', () => ask(f, loads.has(f.id) ? f.id : null)), button('Check again', 'quiet', () => check()))
-  else row.append(button('Check again', 'main', () => check()))
-  row.append(button('Save as image…', 'quiet', share)); s.append(row)
-  if (d.pile.some(l => l.kind === 'app')) s.append(el('p', 'hint', "On the bunny: what takes up most. Drag an app off to close it. I'll ask first."))
+  s.append(el('h1', '', a.headline), el('p', 'why', a.reason))
+  if (a.doubt) s.append(el('p', 'doubt', a.doubt))
+  if (f && !acts) s.append(el('p', 'do', f.title))
+  s.append(el('div', 'row', key(acts ? button(f.title + '…', 'main', () => ask(f, loads.has(f.id) ? f.id : null)) : button('Check again', 'main', () => check()), 'Enter')))
   const n = el('p', 'note', note); n.hidden = !note; n.setAttribute('role', 'status'); s.append(n)
-  if (d.others.length) { const box = el('div', 'list'); d.others.forEach(o => box.append(row2(o))); s.append(el('h3', '', 'Also noticed'), box) }
-  const foot = el('p', 'foot'); if (d.checkedAndFine.length) foot.append('Checked and fine: ' + list(d.checkedAndFine), el('br')); if (d.couldNotCheck.length) foot.append("Couldn't check: " + list(d.couldNotCheck)); s.append(foot)
+  if (a.more.length) {
+    const rows = a.more.map((t, i) => topicRow(t, i < 9 ? String(i + 1) : '')), box = el('div', 'list', ...rows)
+    const line = opener(a.more.length === 1 ? '1 more thing' : a.more.length + ' more things', 'more', box, 'e')
+    if (rows.length === 1) line.addEventListener('click', () => { if (!box.hidden) rows[0].open(true) })      // one alone needs no second click
+    s.append(line, box)
+  }
+  const small = details(a.details), links = el('div', 'links', opener('Details', '', small, 'd', () => links))
+  if (acts) links.append(button('Check again', 'link', () => check()))
+  links.append(key(button('Save as image…', 'link', share), 's')); s.append(links, small)
+  if (d.pile.some(l => l.kind === 'app')) s.append(el('p', 'hint', "Drag an app off to close it. I'll ask first."))
   return s
 }
-function row2(f) {
-  const more = el('div', 'more', ...f.evidence.map(t => el('p', '', t)), f.fix.action === 'advice' ? el('p', '', el('b', '', f.fix.title)) : button(f.fix.title + '…', 'quiet', () => ask(f.fix, null)))
-  const head = button(f.title, '', () => { more.hidden = !more.hidden; head.setAttribute('aria-expanded', String(!more.hidden)) })
-  head.append(el('span', '', f.impact)); head.setAttribute('aria-expanded', 'false'); more.hidden = true
-  return el('div', '', head, more)
+const key = (b, k) => { if (k) { b.dataset.key = k; b.setAttribute('aria-keyshortcuts', 'Control+' + k.toUpperCase()); b.title = `Ctrl+${k.length > 1 ? k : k.toUpperCase()}` } return b }
+const reveal = (e, block = 'nearest') => e.scrollIntoView({ block, behavior: calmWish.matches ? 'auto' : 'smooth' })
+// A line of text that opens something below it.
+function opener(text, cls, box, k, top) {
+  const b = key(button(text, 'link opens ' + cls, () => { box.hidden = !box.hidden; b.setAttribute('aria-expanded', String(!box.hidden)); if (!box.hidden) top ? reveal(top(), 'start') : reveal(box) }), k)
+  box.hidden = true; b.setAttribute('aria-expanded', 'false')
+  return b
+}
+function topicRow(t, k) {
+  const body = el('div', 'body', ...t.reasons.map(r => el('p', '', r)), ...t.fixes.map(f => f.action === 'advice' ? el('p', '', el('b', '', f.title)) : button(f.title + '…', 'inner', () => ask(f, loads.has(f.id) ? f.id : null))))
+  const head = key(button(t.title, 'opens', () => row.open(body.hidden)), k), row = el('div', '', head, body)
+  row.open = on => { if (on && row.parentNode) for (const r of row.parentNode.children) if (r !== row) r.open(false); body.hidden = !on; head.setAttribute('aria-expanded', String(on)); if (on) reveal(row) }
+  body.hidden = true; head.setAttribute('aria-expanded', 'false')
+  return row
+}
+function details(a) {
+  const box = el('div', 'list details'), part = (title, ...kids) => box.append(el('div', 'part', el('h3', '', title), ...kids)), line = t => el('p', '', t)
+  if (a.why.length || a.sureness) part('About this answer', ...(a.sureness ? [el('p', '', el('b', '', a.sureness))] : []), ...a.why.map(line))
+  if (a.tips.length) part('Small things', el('div', 'rows', ...a.tips.map(t => topicRow(t, ''))))
+  if (a.fine.length) part('Checked and fine', line(list(a.fine)))
+  if (a.missing.length) part("Couldn't check", line(list(a.missing)))
+  return box
 }
 
 // ---- the card
@@ -259,6 +281,7 @@ function drawSky() { const v = $('#stars'), k = Math.min(devicePixelRatio, 2); v
 addEventListener('pointerdown', () => body.classList.remove('keys'), true)
 addEventListener('keydown', e => {
   if (['Tab', 'ArrowDown', 'ArrowUp', 'Enter', ' '].includes(e.key)) body.classList.add('keys')      // show where the keyboard is, once it is used
-  if (e.key === 'F5' || (e.ctrlKey && e.key === 'r')) { e.preventDefault(); if (!$('dialog[open]')) check() } })
+  if (e.key === 'F5' || (e.ctrlKey && e.key === 'r')) { e.preventDefault(); if (!$('dialog[open]')) check() }
+  if (e.ctrlKey && !e.altKey && !e.shiftKey && !e.repeat && !$('dialog[open]')) { const b = [...document.querySelectorAll('main > :not(.old) [data-key]')].find(b => b.dataset.key.toLowerCase() === e.key.toLowerCase()); if (b && b.offsetParent) { e.preventDefault(); b.click() } } })
 drawSky(); show(); describe(); paint(); next(); send({ do: 'hello', example: exampleName })
 if (measuring && measuring !== 'asleep') check()

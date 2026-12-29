@@ -51,21 +51,34 @@ function stamp(c, l, h, frame, seed) {
   const side = Math.ceil(h * 2 + 34), [v, w, t] = once(c, ['sticker', l.id, h, frame % 4].join(), side, side, g => { g.translate(side / 2, side / 2); sticker(g, l, h, frame, seed) })
   c.drawImage(v, -side / 2, -side / 2, w, t)
 }
-function label(c, l, x, y) {
+// `whole` gives a long name more lines instead of shortening it.
+function label(c, l, x, y, whole) {
+  if (whole && l.name.length > 17) return tallLabel(c, l, x, y)
   const name = l.name.length > 17 ? l.name.slice(0, 16) + '…' : l.name, [v, w, t] = once(c, ['label', name, l.amount].join(), 190, 48, g => {
     g.fillStyle = INK; g.font = '600 16.5px "Segoe UI Variable Text", "Segoe UI", system-ui'; g.fillText(name, 0, 18)
     g.font = '400 15px "Segoe UI Variable Text", "Segoe UI", system-ui'; g.globalAlpha = .85; g.fillText(l.amount, 0, 37) })
   const m = c.getTransform(), q = (a, b) => Math.round(a * m.a + b) / m.a - b / m.a      // whole pixels keep the letters sharp
   c.drawImage(v, q(x, m.e), q(y - 21, m.f), w, t)
 }
-function pile(c, p, loads, frame, named = true) {
+function tallLabel(c, l, x, y) {
+  const font = '600 16.5px "Segoe UI Variable Text", "Segoe UI", system-ui', lines = ['']
+  c.save(); c.font = font
+  for (const word of l.name.split(' ')) { const t = lines[lines.length - 1], n = t ? t + ' ' + word : word; if (t && c.measureText(n).width > 152) lines.push(word); else lines[lines.length - 1] = n }
+  c.restore()
+  const high = lines.length * 20 + 28, [v, w, t] = once(c, ['tall', l.name, l.amount].join(), 190, high, g => {
+    g.fillStyle = INK; g.font = font; lines.forEach((s, i) => g.fillText(s, 0, 18 + i * 20, 188))
+    g.font = '400 15px "Segoe UI Variable Text", "Segoe UI", system-ui'; g.globalAlpha = .85; g.fillText(l.amount, 0, 17 + lines.length * 20) })
+  const m = c.getTransform(), q = (a, b) => Math.round(a * m.a + b) / m.a - b / m.a
+  c.drawImage(v, q(x, m.e), q(y - high / 2 + 3, m.f), w, t)
+}
+function pile(c, p, loads, frame, named = true, whole = false) {
   const up = i => i.phase === 'stacked' ? 0 : 1       // what is in the hand goes in front of the rest
   p.items.map((i, n) => [i, n]).sort((a, z) => up(a[0]) - up(z[0])).forEach(([i, n]) => {
     const l = loads.get(i.id)
     if (!l || i.phase === 'waiting') return
     c.globalAlpha = Pile.alpha(i)
     if (named && i.landed && i.phase === 'stacked') {
-      label(c, l, i.x + i.half * 1.08 + 12, i.y - (n ? 0 : i.half * .3))
+      label(c, l, i.x + i.half * 1.08 + 12, i.y - (n ? 0 : i.half * .3), whole)
     }
     c.save(); c.translate(i.x, i.y); c.rotate(i.angle); stamp(c, l, i.half, frame, 110 + [...l.id].reduce((s, x) => (s * 31 + x.charCodeAt(0)) % 97, 7)); c.restore()
     c.globalAlpha = 1

@@ -35,6 +35,24 @@ test('only things with an id can be closed, and nothing is ever forced', () => {
 test('closing the example browser really helps the example', () => { const d = R.diagnose(R.example('memory', ['example.browser'])); is(d.verdict, 'healthy') })
 test('same readings, same answer', () => is(R.diagnose(R.example('memory')), R.diagnose(R.example('memory'))))
 
+// ---- one problem first
+const edge = o => app({ id: 'e', name: 'Edge', kind: 'browser', coresUsed: 2.6, memoryBytes: 3.4 * GiB, pageProcesses: 52, ...o }), full = { totalBytes: 8 * GiB, availableBytes: 0.3 * GiB, trafficBytesPerSecond: 48 * MiB }
+const answered = f => R.answer(change(f)), text = a => [a.headline, a.reason, a.doubt, a.fix && a.fix.title, a.details.sureness, ...a.details.why, ...a.details.fine, ...a.details.missing, ...[...a.more, ...a.details.tips].flatMap(t => [t.title, ...t.reasons, ...t.fixes.map(f => f.title)])]
+test('one app is never listed twice', () => { const d = R.diagnose(R.example('several')), a = R.answer(d); is(d.others.filter(f => f.app && f.app.name === 'Edge').length, 2); is(a.headline, 'Memory is full'); is(a.fix.title, 'Close Edge')
+  is(a.reason, 'Edge is using about 3.4 GB of memory and 33% of the processor, and has a lot open.'); is(a.more.map(t => t.id), ['batterySaver', 'diskFull']); yes(![...a.more, ...a.details.tips].some(t => t.title.includes('Edge')), 'listed again') })
+test("another app's problems share one entry", () => { const a = answered(m => { m.memory = full; m.cpu.busy = 0.71; m.apps = [app({ id: 'p', name: 'Photos', memoryBytes: 4 * GiB }), edge()] }); is(a.reason, 'Photos is using about 4 GB of memory.'); is(a.more.map(t => t.title), ['Edge: 2 things']); is(a.more[0].fixes.map(f => f.title), ['Close Edge', "Close tabs you don't need in Edge."]) })
+test('nothing is lost', () => { for (const m of [...R.EXAMPLES.map(e => R.example(e)), {}, { ...R.example('disk'), memory: null }]) { const d = R.diagnose(m), a = R.answer(d), t = text(a)
+  for (const f of all(d)) { yes(f.evidence.every(s => t.includes(s)), f.cause); yes(t.includes(f.fix.title) || f.app && f.app.id === d.lead.app.id, f.fix.title) }
+  yes([...d.checkedAndFine, ...d.couldNotCheck].every(s => t.includes(s)), 'checks'); if (!d.lead) is([a.reason, ...a.details.why].join(' '), d.detail) } })
+test('small things wait in Details', () => { is(R.answer(R.diagnose(R.example('several'))).details.tips.map(t => t.id), ['smallMemory', 'longUptime', 'startupApps']); is(answered(m => { m.uptimeDays = 40 }).more, []) })
+test('doubt needs no click', () => { is(R.answer(R.diagnose(R.example('several'))).doubt, null); is(answered(m => { m.memory.availableBytes = 0.7 * GiB }).doubt, "This could be the reason, but I'm not certain.")
+  is(answered(m => { m.memory = null; m.disk.freeBytes = GiB }).doubt, "I couldn't check everything, so there may be another reason."); is(answered(() => {}).doubt, "I can't check for heat on Windows."); is(answered(m => { m.disk = null }).doubt, "I couldn't check everything.")
+  const u = R.answer(R.diagnose(R.example('unsure'))); is([u.headline, u.reason, u.fix], ["I'm not sure", "I couldn't read enough to give you an honest answer.", null]) })
+test('the reason is short and adds to the headline', () => { is(R.answer(R.diagnose(R.example('busy'))).reason, 'It is using about 64% of the processor.'); is(answered(m => { m.memory = full; m.apps = [] }).reason, 'This PC has 8 GB of memory, and only 0.3 GB is free for new things.')
+  is(answered(m => { m.memory = full; m.apps = [app({ id: null, name: 'worker', kind: 'tool', memoryBytes: 4 * GiB })] }).reason, 'A program called worker is using about 4 GB of memory.')
+  const a = answered(m => { m.memory.availableBytes = 0.7 * GiB; m.apps = [edge({ coresUsed: 0, memoryBytes: 2.7 * GiB }), app({ id: 'p', name: 'Photos', memoryBytes: 3 * GiB })] }); is([a.headline, a.reason], ['Edge has a lot open', 'It is running 52 page processes for tabs and extensions, using about 2.7 GB of memory.']) })
+test('closing the browser clears its problems in the example', () => { const a = R.answer(R.diagnose(R.example('several', ['example.browser']))); yes(!text(a).join().includes('Edge'), 'still there') })
+
 test('with nothing on its head it moves exactly like the original bunny', () => {
   const shots = new Map(); golden.poses.forEach(p => { const k = p.action + '|' + p.mood; shots.set(k, [...(shots.get(k) || []), p]) })
   let worst = 0
