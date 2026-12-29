@@ -85,6 +85,7 @@ Add `--json` to see the raw readings, or `--card result.png` to save the picture
 - `Sources/Diagnosis`: the rules. No system calls, so tests can use made-up readings.
 - `Sources/SystemReader`: reads the Mac. Changes nothing.
 - `Sources/BunnyMotion`: how the bunny moves and how things pile up on it. Physics only, no drawing. The tests compare it with exact poses from the original design.
+- `bunny`: the original web version of the bunny. The Mac app is a port of it, and the Windows app will use it directly.
 - `Sources/LapDoc`: the window, the drawing, the result card and `--print`.
 
 ## What is on the bunny
@@ -103,7 +104,7 @@ An app about slow computers must be light itself. The bunny is drawn 60 times a 
 
 ## What's next
 
-A Windows version, then Linux.
+A Windows version, then Linux. The [plan for Windows](docs/windows.md) is written; the app is not.
 
 ## License
 
