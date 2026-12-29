@@ -59,7 +59,8 @@ function label(c, l, x, y) {
   c.drawImage(v, q(x, m.e), q(y - 21, m.f), w, t)
 }
 function pile(c, p, loads, frame, named = true) {
-  p.items.forEach((i, n) => {
+  const up = i => i.phase === 'stacked' ? 0 : 1       // what is in the hand goes in front of the rest
+  p.items.map((i, n) => [i, n]).sort((a, z) => up(a[0]) - up(z[0])).forEach(([i, n]) => {
     const l = loads.get(i.id)
     if (!l || i.phase === 'waiting') return
     c.globalAlpha = Pile.alpha(i)
