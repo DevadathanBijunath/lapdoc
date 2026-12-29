@@ -146,7 +146,7 @@ Keeping watch on Windows too. Then a Linux version. The page, the bunny and the 
 
 ## Support it
 
-LapDoc is free, and everything in it stays free. If it helped you, you can [sponsor it on GitHub](https://github.com/sponsors/DevadathanBijunath). A star helps too.
+LapDoc is free, and everything in it stays free. If it helped you, you can [buy me a coffee](https://buymeacoffee.com/devadathanb) or [sponsor it on GitHub](https://github.com/sponsors/DevadathanBijunath). A star helps too.
 
 ## License
 

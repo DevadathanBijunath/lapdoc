@@ -44,6 +44,7 @@ button, input { outline: none } button { font: inherit; border: 0; color: inheri
 .body { padding: 0 16px 14px; font-size: 13px; line-height: 1.45 } .body p, .part p { margin: 0 0 5px; opacity: .88 } b { font-weight: 600 }
 .inner { background: #1e2b5c1a; border-radius: 99px; margin-top: 6px; padding: 7px 15px; font-size: 13px; font-weight: 600; text-align: left } .inner:hover { background: #1e2b5c26 } .inner:active { background: #1e2b5c33 }
 .details { padding: 14px 16px 10px; margin-top: 12px } .part { font-size: 13px; line-height: 1.45 } .part + .part { padding-top: 12px } h3 { font-size: 12px; font-weight: 600; margin: 0 0 5px; opacity: .75 }
+.thanks { display: flex; align-items: center; gap: 8px } .thanks p { margin: 0 } .thanks .link { text-decoration: underline; text-underline-offset: 3px }
 .rows > div > .opens { padding: 9px 0 } .rows .body { padding: 0 0 10px }
 .live { width: 100% } .live .line { display: flex; justify-content: space-between; font-size: 14px; font-weight: 500; margin-top: 24px } .live .line b { font-weight: 600; font-variant-numeric: tabular-nums }
 .live canvas { display: block; width: 100%; height: 122px; margin-top: -38px; pointer-events: none } .live .facts { height: 22px; margin-top: 18px; font-size: 14px; font-weight: 500 }

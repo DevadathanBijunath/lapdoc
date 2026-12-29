@@ -137,10 +137,11 @@ class MainWindow : Form
     void OpenPlace(string what)
     {
         string target = what == "storage" ? "ms-settings:storagesense" : what == "battery" ? "ms-settings:batterysaver" : what == "startup" ? "ms-settings:startupapps"
-                      : what == "taskManager" ? Path.Combine(Environment.SystemDirectory, "Taskmgr.exe") : null;
+                      : what == "taskManager" ? Path.Combine(Environment.SystemDirectory, "Taskmgr.exe")
+                      : what == "coffee" ? "https://buymeacoffee.com/devadathanb" : null;       // opens in the browser, only after a click
         if (target == null) return;
         try { Process.Start(new ProcessStartInfo(target) { UseShellExecute = true }); }
-        catch (Exception) { Say(Reader.Map("kind", "said", "text", "Windows didn't open it. You can find it from the Start menu.")); }
+        catch (Exception) { Say(Reader.Map("kind", "said", "text", what == "coffee" ? "Windows couldn't open your browser." : "Windows didn't open it. You can find it from the Start menu.")); }
     }
 
     void Save(string png)

@@ -226,12 +226,15 @@ function result(d) {
     if (rows.length === 1) line.addEventListener('click', () => { if (!box.hidden) rows[0].open(true) })      // one alone needs no second click
     s.append(line, box)
   }
-  const small = details(a.details), links = el('div', 'links', opener('Details', '', small, 'd', () => links))
+  const small = details(a.details); small.append(el('div', 'part thanks', el('p', '', 'LapDoc is free.'), coffee()))
+  const links = el('div', 'links', opener('Details', '', small, 'd', () => links))
   if (acts) links.append(button('Check again', 'link', () => check()))
   links.append(key(button('Save as image…', 'link', share), 's')); s.append(links, small)
   if (d.pile.some(l => l.kind === 'app')) s.append(el('p', 'hint', "Drag an app off to close it. I'll ask first."))
   return s
 }
+// Only here, and only on a click: never as a reminder. The browser opens it, not LapDoc.
+function coffee() { const b = button('Buy me a coffee', 'link', () => send({ do: 'open', what: 'coffee' })); b.setAttribute('role', 'link'); b.title = 'Opens buymeacoffee.com in your browser'; return b }
 const key = (b, k) => { if (k) { b.dataset.key = k; b.setAttribute('aria-keyshortcuts', 'Control+' + k.toUpperCase()); b.title = `Ctrl+${k.length > 1 ? k : k.toUpperCase()}` } return b }
 const reveal = (e, block = 'nearest') => e.scrollIntoView({ block, behavior: calmWish.matches ? 'auto' : 'smooth' })
 // A line of text that opens something below it.

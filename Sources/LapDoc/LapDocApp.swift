@@ -18,6 +18,9 @@ struct LapDocApp: App {
             CommandGroup(after: .appInfo) { 
                 Button("Check My Mac") { model.check() }.keyboardShortcut("r")
                 Toggle("Watch in the Background", isOn: watching.toggle)
+                Divider()
+                // Only here, and only on a click: never next to a problem, never as a reminder. The browser opens it, not LapDoc.
+                Button("Buy Me a Coffee") { NSWorkspace.shared.open(URL(string: "https://buymeacoffee.com/devadathanb")!) }
             }
         }
         // Always visible while it watches, so nobody has to wonder whether it is running.
