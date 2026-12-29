@@ -13,7 +13,7 @@ struct Card: View {
     var body: some View {
         let pet: CGFloat = 500
         ZStack(alignment: .topLeading) {
-            Backdrop(lightAt: .init(x: 0.22, y: 0.5), reach: 700)
+            Look.paper
             Pet(mood: diagnosis.mood).frame(width: pet, height: pet).offset(x: 16, y: 80)
             VStack(alignment: .leading, spacing: 0) {
                 Text(isExample ? "Example readings" : "Why is my Mac slow?").font(.system(size: 24, weight: .medium)).foregroundStyle(Look.accent)

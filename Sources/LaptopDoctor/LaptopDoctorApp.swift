@@ -22,28 +22,28 @@ struct MainView: View {
     @Environment(\.accessibilityReduceMotion) private var still
     @State private var asking: Fix?
     @State private var showCard = false
-    @State private var up = false
-    private let petSize: CGFloat = 330
+    @StateObject private var keeper = BunnyKeeper(mood: .sleeping)
+    private let stageWidth: CGFloat = 344
 
     var body: some View {
         GeometryReader { g in
-            let petX: CGFloat = 4, petY = (g.size.height - petSize) / 2 - 6
-            ZStack(alignment: .topLeading) {
-                Backdrop(lightAt: UnitPoint(x: (petX + petSize / 2) / g.size.width, y: 0.5))
-                    .ignoresSafeArea()
-                Pet(mood: model.mood).frame(width: petSize, height: petSize)
-                    .id(model.mood).transition(.opacity)
-                    .offset(x: petX, y: petY + (up ? -8 : 0))
-                content.frame(width: g.size.width - petX - petSize - 26, height: g.size.height)
-                    .offset(x: petX + petSize + 6)
+            let stage = CGSize(width: stageWidth, height: g.size.height)
+            HStack(spacing: 0) {
+                BunnyStage(keeper: keeper).frame(width: stageWidth)
+                content.frame(maxWidth: .infinity, maxHeight: .infinity).padding(.trailing, 20)
+            }
+            .background(Look.paper)
+            .onContinuousHover { hover in
+                if case .active(let p) = hover { keeper.look(at: BunnyStage.units(p, in: stage)) } else { keeper.look(at: nil) }
             }
         }
         .ignoresSafeArea()
-        .onChange(of: model.phase) { _, p in
-            // The only repeating movement, and only while checking.
-            if p == .checking, !still { withAnimation(.easeInOut(duration: 1.1).repeatForever(autoreverses: true)) { up = true } }
-            else { withAnimation(.easeOut(duration: 0.5)) { up = false } }
+        .onAppear {
+            keeper.setCalm(still)
+            if CommandLine.arguments.contains("--measure"), !CommandLine.arguments.contains("asleep") { model.check() }
         }
+        .onChange(of: still) { _, on in keeper.setCalm(on) }
+        .onChange(of: model.phase) { _, phase in keeper.show(phase) }
         .alert(asking?.title ?? "", isPresented: Binding(get: { asking != nil }, set: { if !$0 { asking = nil } }), presenting: asking) { fix in
             Button(fix.title) { model.perform(fix) }
             Button("Not Now", role: .cancel) {}

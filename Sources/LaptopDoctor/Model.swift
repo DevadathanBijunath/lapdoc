@@ -11,14 +11,6 @@ import SystemReader
     @Published var note: String?
     let example = Example.named(in: CommandLine.arguments)
 
-    var mood: Mood {
-        switch phase {
-        case .ready: return .sleeping
-        case .checking: return .healthy
-        case .done(let d): return d.mood
-        }
-    }
-
     nonisolated static func describe(_ m: Measurements) -> String {
         [m.machine?.chip, m.memory.map { "\(Int(($0.totalBytes / 1_073_741_824).rounded())) GB memory" }].compactMap { $0 }.joined(separator: ", ")
     }

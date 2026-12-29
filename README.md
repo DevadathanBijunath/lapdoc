@@ -65,5 +65,16 @@ Add `--json` to see the raw readings, or `--card result.png` to save the picture
 
 - `Sources/Diagnosis`: the rules. No system calls, so tests can use made-up readings.
 - `Sources/SystemReader`: reads the Mac. Changes nothing.
-- `Sources/LaptopDoctor`: the window, the result card and `--print`.
-- `Resources/pet`: the character, one SVG per state. Replace the files to swap the character.
+- `Sources/BunnyMotion`: how the bunny moves. Springs and ear physics only, no drawing. The tests compare it with exact poses from the original design.
+- `Sources/LaptopDoctor`: the window, the bunny's drawing, the result card and `--print`.
+- `Resources/pet`: still pictures of the bunny for the card.
+
+## The bunny
+
+It sleeps until you ask for a check, and its ears drop as the Mac gets worse. Move the pointer and it watches you. Tap it, or grab it and pull.
+
+An app about slow computers must be light itself. The bunny is drawn 60 times a second only for jumps and pulls, 30 for small movements, 10 while it just breathes, and not at all when the window is hidden or another app is in front. With Reduce Motion on, it stays still apart from breathing.
+
+![Every mood and movement](docs/bunny.png)
+
+`LaptopDoctor --bunny-sheet file.png` draws this sheet, which is handy after changing the drawing.

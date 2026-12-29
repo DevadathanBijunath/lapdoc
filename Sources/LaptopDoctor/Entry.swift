@@ -8,6 +8,14 @@ import SystemReader
 @main enum Entry {
     static func main() {
         let args = CommandLine.arguments
+        if let i = args.firstIndex(of: "--bunny-sheet"), args.indices.contains(i + 1) {
+            Task { @MainActor in
+                let r = ImageRenderer(content: BunnySheet()); r.scale = 1
+                let png = r.cgImage.flatMap { NSBitmapImageRep(cgImage: $0).representation(using: .png, properties: [:]) }
+                try? png?.write(to: URL(fileURLWithPath: args[i + 1])); exit(png == nil ? 1 : 0)
+            }
+            RunLoop.main.run()
+        }
         guard args.contains("--print") || args.contains("--json") || args.contains("--card") else { return LaptopDoctorApp.main() }
         Task.detached {
             let m: Measurements

@@ -16,7 +16,7 @@ compile_modules() {
   OUT="$1"; shift
   mkdir -p "$OUT"
   DEPS="scripts/compile.sh"
-  for M in Diagnosis SystemReader; do
+  for M in Diagnosis SystemReader BunnyMotion; do
     DEPS="$DEPS Sources/$M"
     stale "$OUT/lib$M.a" $DEPS || continue
     swiftc -sdk "$SDK" -target "$TARGET" -swift-version 5 -j 2 -I "$OUT" "$@" \
