@@ -1,0 +1,67 @@
+import Diagnosis
+import Foundation
+import SwiftUI
+import SystemReader
+
+/// Normal launch opens the window. In a terminal, `--print` gives the same answer as text
+/// `--json` adds the raw readings, which is handy for bug reports, and `--card file.png` saves the picture.
+@main enum Entry {
+    static func main() {
+        let args = CommandLine.arguments
+        guard args.contains("--print") || args.contains("--json") || args.contains("--card") else { return LaptopDoctorApp.main() }
+        Task.detached {
+            let m: Measurements
+            if let example = Example.named(in: args) { m = example.readings } else { m = await SystemReader.measure() }
+            let d = Diagnoser.diagnose(m)
+            print(text(d))
+            if let i = args.firstIndex(of: "--card"), args.indices.contains(i + 1) {
+                let png = await Card(diagnosis: d, machine: Model.describe(m), isExample: Example.named(in: args) != nil).png()
+                do { try png?.write(to: URL(fileURLWithPath: args[i + 1])) } catch { print("Couldn't save the picture."); exit(1) }
+            }
+            if args.contains("--json") {
+                let e = JSONEncoder(); e.outputFormatting = [.prettyPrinted, .sortedKeys]
+                if let data = try? e.encode(m) { print(String(decoding: data, as: UTF8.self)) }
+            }
+            exit(0)
+        }
+        RunLoop.main.run()      // drawing the card needs a running main loop
+    }
+
+    static func text(_ d: Diagnosis) -> String {
+        var out = [d.headline]
+        if let l = d.lead { out += l.evidence.map { "  " + $0 } + ["  \(l.impact). Fix: \(l.fix.title)"] } else { out.append("  " + d.detail) }
+        if !d.others.isEmpty { out.append("\nAlso noticed") }
+        for f in d.others { out += ["- \(f.title) (\(f.impact))"] + f.evidence.map { "    " + $0 } + ["    Fix: " + f.fix.title] }
+        if !d.checkedAndFine.isEmpty { out.append("\nChecked and fine: " + d.checkedAndFine.joined(separator: ", ")) }
+        if !d.couldNotCheck.isEmpty { out.append("Couldn't check: " + d.couldNotCheck.joined(separator: ", ")) }
+        return out.joined(separator: "\n")
+    }
+}
+
+/// Made-up readings for screenshots and design work: `--example memory`. Always labelled in the window.
+enum Example: String, CaseIterable {
+    case healthy, memory, disk, busy, unsure
+
+    static func named(in args: [String]) -> Example? {
+        args.firstIndex(of: "--example").flatMap { args.indices.contains($0 + 1) ? Example(rawValue: args[$0 + 1]) : nil }
+    }
+
+    var readings: Measurements {
+        let gib = 1_073_741_824.0
+        var m = Measurements(memory: .init(totalBytes: 8 * gib), cpu: .init(cores: 8, busy: 0.14),
+                             apps: [.init(name: "Safari", kind: .browser, bundleID: "example.browser", coresUsed: 0.2, memoryBytes: 1.1 * gib, pageProcesses: 9)],
+                             disk: .init(totalBytes: 245e9, freeBytes: 96e9), heat: .normal, lowPowerMode: false, uptimeDays: 4,
+                             startupHelpers: 5, machine: .init(chip: "Apple M2", isIntel: false))
+        switch self {
+        case .healthy: break
+        case .memory:
+            m.memory = .init(totalBytes: 8 * gib, pressure: .warning, swapUsedBytes: 5 * gib, swapBytesPerSecond: 64e6)
+            m.apps = [.init(name: "Safari", kind: .browser, bundleID: "example.browser", coresUsed: 0.6, memoryBytes: 3.2 * gib, pageProcesses: 46)]
+            m.disk = .init(totalBytes: 245e9, freeBytes: 4.2e9); m.uptimeDays = 23
+        case .disk: m.disk = .init(totalBytes: 245e9, freeBytes: 3.1e9)
+        case .busy: m.cpu = .init(cores: 8, busy: 0.82); m.apps = [.init(name: "Video Export", bundleID: "example.export", coresUsed: 5.1, memoryBytes: 1 * gib)]
+        case .unsure: m.memory = nil; m.heat = nil
+        }
+        return m
+    }
+}
