@@ -11,6 +11,7 @@ enum BunnyTests {
     static let all: [(String, () -> Void)] = [
         ("matchesTheOriginalBunny", matchesTheOriginalBunny), ("staysSaneForAMinuteInEveryMood", staysSaneForAMinuteInEveryMood),
         ("everyMovementFinishes", everyMovementFinishes), ("calmModeStaysPut", calmModeStaysPut), ("gettingBetterJumps", gettingBetterJumps),
+        ("crouchWaitsForTheKick", crouchWaitsForTheKick),
     ]
 
     static func matchesTheOriginalBunny() {
@@ -56,7 +57,7 @@ enum BunnyTests {
     }
 
     static func everyMovementFinishes() {
-        expect(Move.allCases.count == 16)
+        expect(Move.allCases.count == 17)
         for m in Move.allCases {
             let b = Bunny(); b.play(m)
             var t = 0.0
@@ -72,6 +73,23 @@ enum BunnyTests {
         }
         let b = Bunny(mood: .sick, calm: true); b.setMood(.healthy)
         expect(b.action == nil)
+    }
+
+    static func crouchWaitsForTheKick() {
+        for m in [Bunny.Mood.healthy, .tired, .sick, .verySick] { for side in [1.0, -1] {
+            let b = Bunny(mood: m, rand: { 0.6 }); b.brace(side: side)
+            for _ in 0..<1200 { b.step(1.0 / 60) }          // 20 seconds, longer than any app gets
+            expect(b.isBraced && b.action == nil && b.py == 0 && b[.sy] < 0.65)
+            b.kick(side: side)
+            var foot = 0.0, high = 0.0
+            for _ in 0..<30 { b.step(1.0 / 60); foot = max(foot, b[.foot]); high = min(high, b.py) }
+            expect(!b.isBraced && foot > 2 && high < -30 && b[.lean] * side > 0)
+            for _ in 0..<60 { b.step(1.0 / 60) }
+            expect(b.action != .kick)
+        } }
+        let b = Bunny(mood: .sick, rand: { 0.6 }); b.brace(side: 1); b.relax()
+        for _ in 0..<60 { b.step(1.0 / 60) }
+        expect(!b.isBraced && abs(b[.sy] - 0.94) < 0.05)        // no kick, it just stands up again
     }
 
     static func gettingBetterJumps() {

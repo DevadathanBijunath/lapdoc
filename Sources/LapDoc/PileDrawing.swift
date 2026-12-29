@@ -22,6 +22,23 @@ import SwiftUI
         labels[key] = made
         return made
     }
+    /// Name and size on a slip of paper, readable over any desktop. In points.
+    static func slip(for l: Load) -> (Image, CGSize)? {
+        let key = l.name + "|" + l.amount + "|slip"
+        if let i = labels[key] { return i }
+        // one line, so that the slips of two small apps never cover each other, and short enough for the window
+        let most = l.amount.count > 8 ? 13 : 20
+        let r = ImageRenderer(content: HStack(spacing: 6) {
+            Text(l.name.count > most ? l.name.prefix(most - 1) + "…" : l.name).font(.system(size: 12, weight: .semibold))
+            Text(l.amount).font(.system(size: 11)).opacity(0.84)
+        }.fixedSize().padding(.horizontal, 9).padding(.vertical, 2).modifier(Paper()))
+        r.scale = 2
+        guard let cg = r.cgImage else { return nil }
+        if labels.count > 80 { labels = [:] }        // the sizes change, so old ones would pile up
+        let made = (Image(decorative: cg, scale: 2), CGSize(width: Double(cg.width) / 2, height: Double(cg.height) / 2))
+        labels[key] = made
+        return made
+    }
     static func image(for l: Load) -> Image? {
         guard l.kind == .app else { return nil }
         if let i = kept[l.id] { return i }
@@ -52,14 +69,21 @@ import SwiftUI
 @MainActor struct PileDrawing {
     let pile: Pile, loads: [String: Load], pencil: Pencil, frame: Int, c: GraphicsContext
     var named = true, wholeNames = false
+    /// Which things to draw; the desktop bunny draws what flies in a window of its own.
+    var shows: (Pile.Item) -> Bool = { _ in true }
+    /// Points per unit when the names go on paper slips, and whether those go on the left.
+    var slips: (scale: Double, left: Bool)?
+    /// Things above this height fade in.
+    var ceiling: Double?
 
     func draw() {
-        for (i, it) in pile.items.enumerated() where it.phase != .waiting {
+        for (i, it) in pile.items.enumerated() where it.phase != .waiting && shows(it) {
             guard let l = loads[it.id] else { continue }
             var c = c
-            c.opacity = it.alpha
+            c.opacity = it.alpha * (ceiling.map { min(1, max(0, (it.at.y - $0) / 120)) } ?? 1)
             if named, it.phase != .leaving { label(l, it, c, lift: i == 0 && it.phase == .stacked ? it.half * 0.3 : 0) }
             c.translateBy(x: it.at.x, y: it.at.y); c.rotate(by: .radians(it.angle))
+            c.scaleBy(x: it.scale, y: it.scale)
             let h = it.half
             func path(_ r: Double) -> Path { Path(roundedRect: CGRect(x: -r, y: -r, width: r * 2, height: r * 2), cornerRadius: r * 0.46, style: .continuous) }
             c.fill(path(h).offsetBy(dx: 5, dy: 5), with: .color(BunnyDrawing.line.opacity(0.22)))
@@ -68,6 +92,19 @@ import SwiftUI
             } else if l.kind == .disk { drive(h, c, path(h)) } else { box(h, c, path(h)) }
             ink(outline(h), 110 + i * 5, c, closed: true)
         }
+    }
+
+    /// Where something hit the edge: white scratches with a pencil line in them. `px` is one point in units.
+    func cracks(px: Double) {
+        for k in pile.cracks {
+            var c = c; c.opacity = k.alpha
+            var p = Path(); for r in k.rays { p.addLines(r.map { CGPoint(x: $0.x, y: $0.y) }) }
+            for (w, color) in [(5.0, Color.white), (1.6, BunnyDrawing.line)] { c.stroke(p, with: .color(color), style: StrokeStyle(lineWidth: w * px, lineCap: .round, lineJoin: .round)) }
+        }
+    }
+    static func jolt(_ pile: Pile, _ t: Double) -> CGPoint {
+        let s = pile.shake * pile.shake
+        return s > 0 ? CGPoint(x: sin(t * 83) * 13 * s, y: cos(t * 71) * 11 * s) : .zero
     }
 
     private func outline(_ h: Double) -> [Point] {
@@ -106,6 +143,11 @@ import SwiftUI
 
     private func label(_ l: Load, _ it: Pile.Item, _ c: GraphicsContext, lift: Double) {
         guard it.landed, it.phase == .stacked else { return }
+        if let slips {
+            guard let (image, size) = Icons.slip(for: l) else { return }
+            let w = size.width / slips.scale, h = size.height / slips.scale, gap = it.half * 1.08 + 12
+            return c.draw(image, in: CGRect(x: slips.left ? it.at.x - gap - w : it.at.x + gap, y: it.at.y - h / 2, width: w, height: h))
+        }
         let x = it.at.x + it.half * 1.08 + 12
         guard let (image, size) = Icons.label(for: l, whole: wholeNames) else { return }
         c.draw(image, in: CGRect(x: x, y: it.at.y - size.height / 2 - lift, width: size.width, height: size.height))

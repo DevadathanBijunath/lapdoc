@@ -25,9 +25,9 @@ import SystemReader
         live.start(length: example == nil ? 6 : 3.6, example: example?.readings(without: closedExamples))
         withAnimation(.easeInOut(duration: 0.6)) { phase = .checking }
         Task {
-            let m: Measurements
+            var m: Measurements
             if let example { try? await Task.sleep(for: .seconds(3.8)); m = example.readings(without: closedExamples) }
-            else { m = await Task.detached { await SystemReader.measure() }.value }
+            else { m = await Task.detached { await SystemReader.measure() }.value; m = Trying.limit(m) }
             let result = Diagnoser.diagnose(m)
             machine = Self.describe(m)
             note = because
@@ -43,10 +43,10 @@ import SystemReader
     }
 
     /// Runs only after the person confirmed. The strongest thing here is a normal, refusable quit request.
-    /// `closed` hears whether an app that was asked to quit really did.
-    func perform(_ fix: Fix, closed: @escaping (Bool) -> Void = { _ in }) {
+    /// `news` hears whether an app that was asked to quit really did.
+    func perform(_ fix: Fix, news: @escaping (Leaving.News) -> Void = { _ in }) {
         switch fix.action {
-        case .quitApp(let id, let name): quit(id, name, closed)
+        case .quitApp(let id, let name): quit(id, name, news)
         case .openStorage: open("x-apple.systempreferences:com.apple.settings.Storage")
         case .openBattery: open("x-apple.systempreferences:com.apple.Battery-Settings.extension")
         case .openLoginItems: open("x-apple.systempreferences:com.apple.LoginItems-Settings.extension")
@@ -55,27 +55,31 @@ import SystemReader
         }
     }
 
-    /// Whether closing it helped is something to measure, not to assume. Leaves a moment for the memory to come free.
+    /// An app picked from the menu to be kicked out. The window asks.
+    @Published var picked: Load?
+    /// Whether closing it helped is something to measure, not to assume. Leaves time for the kick, and for the memory to come free.
     private func checkAgain(_ because: String) {
         note = "Closed. Checking again…"
-        Task { try? await Task.sleep(for: .seconds(1.6)); check(because: because) }
+        Task { try? await Task.sleep(for: .seconds(3.2)); check(because: because) }
     }
 
     private func open(_ s: String) { if let u = URL(string: s) { NSWorkspace.shared.open(u) } }
 
-    private func quit(_ id: String, _ name: String, _ closed: @escaping (Bool) -> Void) {
-        if example != nil { closedExamples.insert(id); closed(true); checkAgain("This is an example, so \(name) wasn't really closed."); return }
-        let apps = NSRunningApplication.runningApplications(withBundleIdentifier: id).filter { $0.activationPolicy == .regular }
-        guard !apps.isEmpty else { note = "\(name) isn't open any more."; closed(true); return }
-        apps.forEach { $0.terminate() }
+    private func quit(_ id: String, _ name: String, _ news: @escaping (Leaving.News) -> Void) {
         note = "Asked \(name) to quit…"
-        Task {
-            for _ in 0..<16 {
-                try? await Task.sleep(for: .milliseconds(500))
-                if apps.allSatisfy(\.isTerminated) { closed(true); checkAgain("\(name) has closed, so I checked again."); return }
+        if example != nil {
+            Task {
+                try? await Task.sleep(for: .seconds(0.9))
+                closedExamples.insert(id); news(.closed); checkAgain("This is an example, so \(name) wasn't really closed.")
             }
-            note = "\(name) is still open. It may be asking you to save something."
-            closed(false)
+            return
+        }
+        Quitter.ask(id, name) { [weak self] n in
+            news(n)
+            switch n {
+            case .closed: self?.checkAgain("\(name) has closed, so I checked again.")
+            case .stillOpen: self?.note = Quitter.stillOpen(name)
+            }
         }
     }
 }

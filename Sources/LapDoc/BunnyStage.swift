@@ -20,8 +20,9 @@ extension Bunny.Mood {
 @MainActor final class BunnyKeeper: ObservableObject {
     @Published private(set) var rate = 10.0
     @Published private(set) var isAwake = true
-    /// True while something is being dragged, when it may go anywhere in the window.
-    @Published private(set) var isDragging = false
+    /// True while something is off the pile, when it may go anywhere in the window.
+    @Published private(set) var isRoomy = false
+    private var isDragging = false { didSet { updateRoom() } }
     let bunny: Bunny, pencil = Pencil(), pile = Pile()
     private(set) var loads: [String: Load] = [:]
     /// Asks the person about something they pulled off the pile.
@@ -44,8 +45,10 @@ extension Bunny.Mood {
         let dt = now.timeIntervalSince(last)
         bunny.step(dt); pile.step(dt, on: bunny)
         let wanted = max(bunny.picturesPerSecond, pile.speed > 90 ? 60 : pile.speed > 32 || pile.isWaiting ? 30 : 10)
+        if isRoomy != (isDragging || pile.isInTheAir) { Task { @MainActor in self.updateRoom() } }
         if wanted != rate { Task { @MainActor in if self.rate != wanted { self.rate = wanted } } }
     }
+    private func updateRoom() { let now = isDragging || pile.isInTheAir; if now != isRoomy { isRoomy = now } }
     /// A full disk isn't a share of memory, so it is drawn at one size, larger when it is the main problem.
     static func half(_ l: Load, of d: Diagnosis) -> Double { l.kind == .disk ? (d.lead?.cause == .diskFull ? 64 : 42) : Pile.half(l.share) }
     /// Called for anything the person or the app does to it, so the reaction is not held back by the slow rate.
@@ -73,7 +76,7 @@ extension Bunny.Mood {
         stir()
         if !isAwake { objectWillChange.send() }     // one new still picture
     }
-    func setCalm(_ on: Bool) { bunny.calm = on }
+    func setCalm(_ on: Bool) { bunny.calm = on; pile.calm = on }
 
     // MARK: - Touch
 
@@ -92,20 +95,28 @@ extension Bunny.Mood {
 
     func thing(at p: Point) -> Load? { pile.hit(p).flatMap { loads[$0] } }
     func drag(_ l: Load, to p: Point) { pile.hold(l.id, at: p); if !isDragging { isDragging = true }; stir() }
-    func drop(_ l: Load) { isDragging = false; if pile.release(l.id) { ask(l) }; stir() }
+    func drop(_ l: Load, speed: Point) { let out = pile.release(l.id, speed: speed); isDragging = false; if out { ask(l) }; stir() }
     func putBack(_ id: String) { pile.putBack(id); stir() }
-    /// It really closed, so its weight goes too.
-    func gone(_ id: String) {
-        guard pile.items.contains(where: { $0.id == id }) else { return }
-        pile.remove(id); if !bunny.calm { bunny.poke() }; stir()
+    func item(_ id: String) -> Pile.Item? { pile.items.first { $0.id == id } }
+    /// The person said yes, and the app was asked. Nothing flies until it has really closed.
+    func brace(_ id: String) { if item(id)?.phase == .stacked { bunny.brace(side: 1); stir() } }
+    /// It really closed.
+    func closed(_ id: String) {
+        switch item(id)?.phase {
+        case .stacked, .waiting: pile.kick(id, side: 1); if bunny.calm { bunny.relax() } else { bunny.kick(side: 1) }
+        case .held, .aside: pile.sendOff(id); bunny.relax(); if !bunny.calm { bunny.poke() }
+        case .flying, .leaving, nil: bunny.relax()
+        }
+        stir()
     }
+    func stayed(_ id: String) { bunny.relax(); pile.putBack(id); stir() }
 
     // MARK: - Resting when nobody can see it
 
     func watch(_ w: NSWindow?) {
         guard w !== window else { return }
         watchers.forEach(NotificationCenter.default.removeObserver); watchers = []
-        window = w
+        window = w; if Trying.act != nil { w?.level = .floating }      // so it can be filmed
         guard let w else { return }
         let names: [(Notification.Name, Any?)] = [
             (NSApplication.didBecomeActiveNotification, nil), (NSApplication.didResignActiveNotification, nil),
@@ -143,6 +154,10 @@ struct BunnyStage: View {
     @State private var grabbed: Bool?
     @State private var pulling = false
     @State private var taken: (load: Load, from: Point)?
+    @State private var toss = Toss()
+    @State private var moved = false
+    /// While a question is open, the bunny and the pile wait for the answer.
+    var isAsking = false
     /// How wide the whole window is, for dragging things out.
     var room: CGFloat = 0
 
@@ -157,15 +172,18 @@ struct BunnyStage: View {
         Canvas { context, _ in
             keeper.advance(to: now)
             let k = Self.scale(size), f = Self.floor(size)
-            context.translateBy(x: f.x, y: f.y); context.scaleBy(x: k, y: k)
+            keeper.pile.room = .init(left: -f.x / k, right: (max(room, size.width) - f.x) / k, top: -f.y / k)
+            let jolt = PileDrawing.jolt(keeper.pile, keeper.bunny.t)
+            context.translateBy(x: f.x + jolt.x, y: f.y + jolt.y); context.scaleBy(x: k, y: k)
             BunnyDrawing(b: keeper.bunny, pencil: keeper.pencil, c: context, loaded: !keeper.pile.isEmpty).draw()
-            PileDrawing(pile: keeper.pile, loads: keeper.loads, pencil: keeper.pencil, frame: keeper.bunny.wobbleFrame, c: context, wholeNames: true).draw()
+            let things = PileDrawing(pile: keeper.pile, loads: keeper.loads, pencil: keeper.pencil, frame: keeper.bunny.wobbleFrame, c: context, wholeNames: true)
+            things.draw(); things.cracks(px: 1 / k)
         }
     }
 
     private func finish() {
-        if let taken { keeper.drop(taken.load) } else if pulling { keeper.letGo() } else if grabbed == true { keeper.poke() }
-        grabbed = nil; pulling = false; taken = nil
+        if let taken { if moved { keeper.drop(taken.load, speed: toss.speed(at: ProcessInfo.processInfo.systemUptime)) } else { keeper.ask(taken.load) } } else if pulling { keeper.letGo() } else if grabbed == true { keeper.poke() }
+        grabbed = nil; pulling = false; taken = nil; moved = false; toss = Toss()
     }
 
     var body: some View {
@@ -178,16 +196,20 @@ struct BunnyStage: View {
                     TimelineView(.animation(minimumInterval: keeper.interval, paused: !keeper.isAwake)) { picture($0.date, g.size) }
                 }
             }
-            .frame(width: keeper.isDragging ? max(room, g.size.width) : g.size.width + 90)       // room for big jumps, behind the text
+            .frame(width: keeper.isRoomy ? max(room, g.size.width) : g.size.width + 90)       // room for big jumps, behind the text
             .frame(width: g.size.width, alignment: .leading)
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 0).onChanged { v in
+                guard !isAsking else { return }
                 if grabbed == nil, taken == nil, let l = keeper.thing(at: Self.units(v.startLocation, in: g.size)) {
                     let at = keeper.pile.items.first { $0.id == l.id }!.at
                     taken = (l, at - Self.units(v.startLocation, in: g.size))
                 }
                 if let taken {
-                    if abs(v.translation.width) + abs(v.translation.height) > 4 { keeper.drag(taken.load, to: Self.units(v.location, in: g.size) + taken.from) }
+                    let p = Self.units(v.location, in: g.size)
+                    toss.add(p, at: ProcessInfo.processInfo.systemUptime)
+                    if abs(v.translation.width) + abs(v.translation.height) > 4 { moved = true }
+                    if moved { keeper.drag(taken.load, to: p + taken.from) }
                     return
                 }
                 if grabbed == nil { let p = Self.units(v.startLocation, in: g.size); grabbed = abs(p.x) < 200 && p.y > -400 && p.y < 30 }
@@ -201,7 +223,7 @@ struct BunnyStage: View {
         .background(WindowFinder { keeper.watch($0) })
         .accessibilityElement().accessibilityLabel("A bunny").accessibilityValue(described)
         .accessibilityAddTraits(.isImage)
-        .accessibilityActions { ForEach(keeper.loads.values.sorted { $0.share > $1.share }) { l in Button("\(l.fix.title)…") { keeper.ask(l) } } }
+        .accessibilityActions { ForEach(keeper.loads.values.sorted { $0.share > $1.share }) { l in Button(l.canBeKicked ? "Kick out \(l.name)…" : "\(l.fix.title)…") { keeper.ask(l) } } }
     }
 }
 

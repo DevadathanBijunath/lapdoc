@@ -21,6 +21,8 @@ struct BunnyDrawing {
     let c: GraphicsContext
     /// Something else is on its head, so no ice bag.
     var loaded = false
+    /// A shadow on the floor. Off on the desktop, where it would catch clicks meant for what is underneath.
+    var shaded = true
 
     // MARK: - Tools
 
@@ -58,7 +60,7 @@ struct BunnyDrawing {
     func draw() {
         let melt = b[.melt]
         let near = min(1, max(0.35, 1 + b.py / 260))
-        disc(Point(b[.px] + 4, 7), 172 * near * (1 + melt * 0.28), 13 * near, Self.floor)
+        if shaded { disc(Point(b[.px] + 4, 7), 172 * near * (1 + melt * 0.28), 13 * near, Self.floor) }
 
         let tail = b.place(148, -46)
         shape(oval(Point(tail.x + 6, tail.y), 25, 22), Self.fur, 5)
@@ -72,8 +74,8 @@ struct BunnyDrawing {
 
         b.ears.forEach(ear)
         for d in [-1.0, 1] {
-            let k = d > 0 ? b[.foot] : 0, f = b.place(d * 82 * (1 + melt * 0.12), -7), y = b.air ? f.y + 12 : min(f.y, -7)
-            shape(oval(Point(f.x + (b.air ? d * 10 : 0), y - k * 26), 38, 16, d * (b.air ? 0.5 : 0.04) - k * 0.5), Self.fur, 30 + Int(d), Self.w * 0.9)
+            let k = d == b.side ? b[.foot] : 0, f = b.place(d * 82 * (1 + melt * 0.12), -7), y = b.air ? f.y + 12 : min(f.y, -7)
+            shape(oval(Point(f.x + (b.air ? d * 10 : 0) + d * max(0, k - 1) * 24, y - k * 26), 38, 16, d * (b.air ? 0.5 : 0.04) - k * 0.5 * d), Self.fur, 30 + Int(d), Self.w * 0.9)
         }
         face()
         if b.mood == .sick { blanket() } else { paws() }
