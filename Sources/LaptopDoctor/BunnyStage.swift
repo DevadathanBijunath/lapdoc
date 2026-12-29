@@ -20,7 +20,12 @@ extension Bunny.Mood {
 @MainActor final class BunnyKeeper: ObservableObject {
     @Published private(set) var rate = 10.0
     @Published private(set) var isAwake = true
-    let bunny: Bunny, pencil = Pencil()
+    /// True while something is being dragged, when it may go anywhere in the window.
+    @Published private(set) var isDragging = false
+    let bunny: Bunny, pencil = Pencil(), pile = Pile()
+    private(set) var loads: [String: Load] = [:]
+    /// Asks the person about something they pulled off the pile.
+    var ask: (Load) -> Void = { _ in }
     private var last: Date?, owedJump = false
     /// `--measure asleep`, `typical` or `busy`: keeps drawing behind other windows, so its cost can be measured.
     /// `busy` is the worst case, one movement after another.
@@ -36,26 +41,33 @@ extension Bunny.Mood {
         defer { last = now }
         guard isAwake, let last else { return }
         if measuring == "busy", bunny.action == nil { bunny.play([.binky, .hop, .groom, .wave, .look].randomElement()!) }
-        bunny.step(now.timeIntervalSince(last))
-        let wanted = bunny.picturesPerSecond
+        let dt = now.timeIntervalSince(last)
+        bunny.step(dt); pile.step(dt, on: bunny)
+        let wanted = max(bunny.picturesPerSecond, pile.speed > 90 ? 60 : pile.speed > 32 || pile.isWaiting ? 30 : 10)
         if wanted != rate { Task { @MainActor in if self.rate != wanted { self.rate = wanted } } }
     }
+    /// A full disk isn't a share of memory, so it is drawn at one size, larger when it is the main problem.
+    static func half(_ l: Load, of d: Diagnosis) -> Double { l.kind == .disk ? (d.lead?.cause == .diskFull ? 64 : 42) : Pile.half(l.share) }
     /// Called for anything the person or the app does to it, so the reaction is not held back by the slow rate.
     private func stir() { rate = max(rate, 30) }
 
     func show(_ phase: Model.Phase) {
         let calm = bunny.calm
         switch phase {
-        case .ready: bunny.setMood(.sleeping, now: !isAwake)
+        case .ready: bunny.setMood(.sleeping, now: !isAwake); pile.clear()
         case .checking:
+            for i in pile.items { pile.remove(i.id) }
             
             bunny.setMood(.healthy, now: !isAwake || calm, joy: false)      // awake, but not celebrating yet
-            bunny.onlyIdle = .look
+            bunny.onlyIdle = .earFlick      // its eyes are on the pencil
             if !calm { bunny.play(.look) }
         case .done(let d):
             bunny.onlyIdle = nil
             let mood = Bunny.Mood(d.mood)
             if mood != bunny.mood { bunny.setMood(mood, now: !isAwake) }
+            loads = Dictionary(d.pile.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+            pile.drop(d.pile.map { ($0.id, $0.share, Self.half($0, of: d), $0.isBusy) }, after: mood == .healthy && !calm ? 2.1 : 0.3)
+            if calm { for _ in 0..<480 { bunny.step(1.0 / 60); pile.step(1.0 / 60, on: bunny) } }     // already in place
             if mood == .healthy, !calm { if isAwake { bunny.play(.binky) } else { owedJump = true } }
         }
         stir()
@@ -75,6 +87,18 @@ extension Bunny.Mood {
     func pull(_ d: Point) { bunny.pull(d); stir() }
     func letGo() { bunny.letGo(); stir() }
     func poke() { bunny.poke(); stir() }
+
+    // MARK: - The pile
+
+    func thing(at p: Point) -> Load? { pile.hit(p).flatMap { loads[$0] } }
+    func drag(_ l: Load, to p: Point) { pile.hold(l.id, at: p); if !isDragging { isDragging = true }; stir() }
+    func drop(_ l: Load) { isDragging = false; if pile.release(l.id) { ask(l) }; stir() }
+    func putBack(_ id: String) { pile.putBack(id); stir() }
+    /// It really closed, so its weight goes too.
+    func gone(_ id: String) {
+        guard pile.items.contains(where: { $0.id == id }) else { return }
+        pile.remove(id); if !bunny.calm { bunny.poke() }; stir()
+    }
 
     // MARK: - Resting when nobody can see it
 
@@ -100,7 +124,7 @@ extension Bunny.Mood {
         let awake = measuring != nil || NSApp.isActive && !NSApp.isHidden && !window.isMiniaturized && window.occlusionState.contains(.visible)
         guard awake != isAwake else { return }
         last = nil
-        if !awake { bunny.letGo() }
+        if !awake { bunny.letGo(); isDragging = false; for i in pile.items where i.phase == .held { pile.putBack(i.id) } }
         isAwake = awake
         if awake { if owedJump, bunny.mood == .healthy { bunny.play(.binky) }; owedJump = false; stir() }
     }
@@ -109,29 +133,44 @@ extension Bunny.Mood {
 struct BunnyStage: View {
     @ObservedObject var keeper: BunnyKeeper
     /// Points per drawing unit, and where the floor is.
-    static func scale(_ s: CGSize) -> CGFloat { min(s.width / 490, s.height / 700) }
-    static func floor(_ s: CGSize) -> CGPoint { CGPoint(x: s.width / 2 - 2, y: s.height * 0.7) }
+    static func scale(_ s: CGSize) -> CGFloat { min(s.width / 520, s.height / 815) }
+    static func floor(_ s: CGSize) -> CGPoint { CGPoint(x: s.width * 0.44, y: s.height * 0.885) }
     static func units(_ p: CGPoint, in s: CGSize) -> Point {
         let k = scale(s), f = floor(s)
         return Point((p.x - f.x) / k, (p.y - f.y) / k)
     }
+    @GestureState private var touching = false
     @State private var grabbed: Bool?
     @State private var pulling = false
+    @State private var taken: (load: Load, from: Point)?
+    /// How wide the whole window is, for dragging things out.
+    var room: CGFloat = 0
 
     private static let start = Date()
+    private var described: String {
+        let mood = keeper.bunny.mood == .verySick ? "very sick" : keeper.bunny.mood.rawValue
+        let on = keeper.pile.items.compactMap { keeper.loads[$0.id] }.map { "\($0.name), \($0.amount)" }
+        return on.isEmpty ? mood : mood + ". On its head: " + on.joined(separator: "; ")
+    }
 
     private func picture(_ now: Date, _ size: CGSize) -> some View {
         Canvas { context, _ in
             keeper.advance(to: now)
             let k = Self.scale(size), f = Self.floor(size)
             context.translateBy(x: f.x, y: f.y); context.scaleBy(x: k, y: k)
-            BunnyDrawing(b: keeper.bunny, pencil: keeper.pencil, c: context).draw()
+            BunnyDrawing(b: keeper.bunny, pencil: keeper.pencil, c: context, loaded: !keeper.pile.isEmpty).draw()
+            PileDrawing(pile: keeper.pile, loads: keeper.loads, pencil: keeper.pencil, frame: keeper.bunny.wobbleFrame, c: context).draw()
         }
+    }
+
+    private func finish() {
+        if let taken { keeper.drop(taken.load) } else if pulling { keeper.letGo() } else if grabbed == true { keeper.poke() }
+        grabbed = nil; pulling = false; taken = nil
     }
 
     var body: some View {
         GeometryReader { g in
-            Group {
+            ZStack {        // not a Group: switching timers inside one would cancel a drag
                 // A plain timer when it only breathes: `.animation` wakes up for every screen refresh, drawn or not.
                 if keeper.isAwake, keeper.rate <= 10 {
                     TimelineView(.periodic(from: Self.start, by: keeper.interval)) { picture($0.date, g.size) }
@@ -139,23 +178,30 @@ struct BunnyStage: View {
                     TimelineView(.animation(minimumInterval: keeper.interval, paused: !keeper.isAwake)) { picture($0.date, g.size) }
                 }
             }
-            .frame(width: g.size.width + 90)       // room for big jumps, behind the text
+            .frame(width: keeper.isDragging ? max(room, g.size.width) : g.size.width + 90)       // room for big jumps, behind the text
             .frame(width: g.size.width, alignment: .leading)
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 0).onChanged { v in
+                if grabbed == nil, taken == nil, let l = keeper.thing(at: Self.units(v.startLocation, in: g.size)) {
+                    let at = keeper.pile.items.first { $0.id == l.id }!.at
+                    taken = (l, at - Self.units(v.startLocation, in: g.size))
+                }
+                if let taken {
+                    if abs(v.translation.width) + abs(v.translation.height) > 4 { keeper.drag(taken.load, to: Self.units(v.location, in: g.size) + taken.from) }
+                    return
+                }
                 if grabbed == nil { let p = Self.units(v.startLocation, in: g.size); grabbed = abs(p.x) < 200 && p.y > -400 && p.y < 30 }
                 guard grabbed == true else { return }
                 let k = Self.scale(g.size), d = Point(v.translation.width / k, v.translation.height / k)
                 if abs(d.x) + abs(d.y) > 8 { pulling = true }
                 if pulling { keeper.pull(d) }
-            }.onEnded { _ in
-                if pulling { keeper.letGo() } else if grabbed == true { keeper.poke() }
-                grabbed = nil; pulling = false
-            })
+            }.updating($touching) { _, on, _ in on = true })
+            .onChange(of: touching) { _, on in if !on { finish() } }     // also when the system cancels the drag
         }
         .background(WindowFinder { keeper.watch($0) })
-        .accessibilityElement().accessibilityLabel("A bunny").accessibilityValue(keeper.bunny.mood == .verySick ? "very sick" : keeper.bunny.mood.rawValue)
+        .accessibilityElement().accessibilityLabel("A bunny").accessibilityValue(described)
         .accessibilityAddTraits(.isImage)
+        .accessibilityActions { ForEach(keeper.loads.values.sorted { $0.share > $1.share }) { l in Button("\(l.fix.title)…") { keeper.ask(l) } } }
     }
 }
 
@@ -186,7 +232,7 @@ struct BunnySheet: View {
                 paint(b, c, s)
             }.frame(width: 300, height: 330)
         }
-        .frame(width: 1500).background(Look.paper)
+        .frame(width: 1500).background(Scenery.day.sky)
     }
     private func cell(_ s: (Bunny.Mood, Move?, Double)) -> some View {
         Canvas { c, size in

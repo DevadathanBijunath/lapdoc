@@ -65,4 +65,6 @@ public struct Diagnosis: Codable, Equatable, Sendable {
     public var others: [Finding]
     public var checkedAndFine: [String]
     public var couldNotCheck: [String]
+    /// What to stack on the bunny, biggest first.
+    public var pile: [Load] = []
 }

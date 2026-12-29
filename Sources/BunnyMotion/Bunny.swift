@@ -50,6 +50,9 @@ public final class Bunny {
     public var gaze: Point?
     public internal(set) var mood: Mood, mouth = Mouth.cat, t = 0.0, py = 0.0, air = false, blink = 0.0, bubble = 0.0, twitch = 0.0
     public internal(set) var ears: [Ear], bits: [Bit] = []
+    /// What is on its head, 0...1. It sinks under it and its ears get pushed out.
+    public var weight = 0.0
+    private var sink = 0.0, sinkV = 0.0
     var blinkAt = 1.5, nextIdle = 2.0
     var value = [Double](repeating: 0, count: Part.allCases.count), vel = [Double](repeating: 0, count: Part.allCases.count), to = [Double](repeating: 0, count: Part.allCases.count)
     var vy = 0.0, hopDir = 1.0, doing: Doing?, held: Point?
@@ -116,6 +119,10 @@ public final class Bunny {
     public func poke() { play(mood == .sleeping ? .stir : mood == .verySick ? .peek : .boop) }
     /// Nothing to look at any more.
     public func lookAhead() { if doing == nil, held == nil { aim(.lookX, 0); aim(.lookY, 0) } }
+    /// For a picture: no idle movement or blink for the next few seconds.
+    public func stayStill() { nextIdle = t + 5; blinkAt = t + 5 }
+    /// Something landed on its head at this speed.
+    func thud(_ speed: Double) { sinkV += speed * 0.0075; if speed > 300 { blink = 1 } }
     /// Grab the top of the bunny and pull, in drawing units.
     public func pull(_ d: Point) { held = Point(clamp(d.x, -190, 190), clamp(d.y, -190, 120)); doing = nil }
     public func letGo() {
@@ -135,7 +142,8 @@ public final class Bunny {
     }
 
     func earTarget(_ side: Double, _ i: Int) -> Double {
-        side < 0 ? side * (self[.earL] + self[.bendL] * Double(i)) : side * (self[.earR] + self[.bendR] * Double(i))
+        let out = side < 0 ? self[.earL] : self[.earR], pushed = mix(out, max(out, 1.35), clamp(sink * 2, 0, 1))
+        return side * (pushed + (side < 0 ? self[.bendL] : self[.bendR]) * Double(i))
     }
 
     private func tick(_ dt: Double) {
@@ -148,7 +156,7 @@ public final class Bunny {
             doing!.t = now
             if !perform(d.move, was: d.t, now) { doing = nil; rest(); nextIdle = t + 1.4 + rand() * 2.6 }
         } else if !calm, t > nextIdle {
-            let list = mood.idles
+            let list = weight > 0 ? mood.idles.filter { $0 != .binky && $0 != .groom && $0 != .wave } : mood.idles     // hands full
             play(onlyIdle ?? list[min(Int(rand() * Double(list.count)), list.count - 1)])
         }
         if held == nil, doing == nil, let gaze { aim(.lookX, gaze.x); aim(.lookY, gaze.y) }
@@ -156,6 +164,9 @@ public final class Bunny {
             let (stiff, damp) = Self.springs[k]
             vel[k] += (stiff * (to[k] - value[k]) - damp * vel[k]) * dt
             value[k] += vel[k] * dt
+        }
+        if weight > 0 || abs(sink) + abs(sinkV) > 1e-4 {
+            sinkV += (230 * (weight - sink) - 13 * sinkV) * dt; sink += sinkV * dt
         }
         if air {
             vy += 3000 * dt; py += vy * dt
@@ -208,7 +219,7 @@ public final class Bunny {
 
     /// Bends a point of the resting drawing into the current pose.
     public func place(_ x: Double, _ y: Double) -> Point {
-        let breath = Self.rest(mood).breath, sy = clamp(self[.sy] + sin(t * breath.1) * breath.0, 0.4, 1.9)
+        let breath = Self.rest(mood).breath, sy = clamp(self[.sy] + sin(t * breath.1) * breath.0 - sink * 0.2, 0.4, 1.9)
         let up = clamp(-y / 250, -0.1, 1.2), melt = self[.melt]
         let X = x * pow(sy, -0.62) * (1 + melt * 0.3 * (1 - up * 0.75)) + self[.lean] * 120 * pow(max(0, up), 1.35)
         let Y = y * sy * (1 - melt * 0.36) + 105, c = cos(self[.rot]), n = sin(self[.rot])

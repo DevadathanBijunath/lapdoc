@@ -1,4 +1,5 @@
 import AppKit
+import BunnyMotion
 import Diagnosis
 import SwiftUI
 import UniformTypeIdentifiers
@@ -9,18 +10,28 @@ struct Card: View {
     let diagnosis: Diagnosis
     let machine: String?
     var isExample = false
+    /// Off leaves out which apps are open.
+    var showApps = true
 
     var body: some View {
-        let pet: CGFloat = 500
         ZStack(alignment: .topLeading) {
-            Look.paper
-            Pet(mood: diagnosis.mood).frame(width: pet, height: pet).offset(x: 16, y: 80)
+            SceneryView(scenery: Scenery(diagnosis))
+            Canvas { c, _ in
+                let bunny = Bunny(mood: .init(diagnosis.mood), rand: { 0.6 }), pile = Pile(), pencil = Pencil(), things = showApps ? diagnosis.pile : diagnosis.pile.filter { $0.kind == .disk }
+                pile.drop(things.map { ($0.id, $0.share, BunnyKeeper.half($0, of: diagnosis), false) }, after: 0)
+                for i in 0..<300 { if i % 60 == 0 { bunny.stayStill() }; bunny.step(1.0 / 60); pile.step(1.0 / 60, on: bunny) }
+                var c = c
+                let k = things.isEmpty ? 1.15 : 0.92
+                c.translateBy(x: 238, y: 604); c.scaleBy(x: k, y: k)
+                BunnyDrawing(b: bunny, pencil: pencil, c: c, loaded: !pile.isEmpty).draw()
+                PileDrawing(pile: pile, loads: Dictionary(things.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a }), pencil: pencil, frame: 0, c: c).draw()
+            }
             VStack(alignment: .leading, spacing: 0) {
-                Text(isExample ? "Example readings" : "Why is my Mac slow?").font(.system(size: 24, weight: .medium)).foregroundStyle(Look.accent)
+                Text(isExample ? "Example readings" : "Why is my Mac slow?").font(.system(size: 24, weight: .medium)).foregroundStyle(Look.soft)
                 Spacer(minLength: 20)
-                Text(diagnosis.headline).font(.system(size: 60, weight: .semibold)).tracking(-1.2).lineLimit(4).minimumScaleFactor(0.6)
+                Text(headline).font(.system(size: 66, weight: .bold)).tracking(-2).lineLimit(4).minimumScaleFactor(0.6)
                 VStack(alignment: .leading, spacing: 10) {
-                    ForEach((diagnosis.lead?.evidence ?? [healthyLine]).prefix(2), id: \.self) { Text($0).lineLimit(3) }
+                    ForEach(evidence.prefix(2), id: \.self) { Text($0).lineLimit(3) }
                 }
                 .font(.system(size: 25)).lineSpacing(5).foregroundStyle(Look.soft).padding(.top, 22)
                 Spacer(minLength: 20)
@@ -35,6 +46,11 @@ struct Card: View {
         }
         .frame(width: 1200, height: 675).clipped()
         .environment(\.colorScheme, .light)
+    }
+    private var headline: String { showApps ? diagnosis.headline : diagnosis.pile.filter { $0.kind != .disk }.reduce(diagnosis.headline) { $0.replacingOccurrences(of: $1.name, with: "One app") } }
+    private var evidence: [String] {
+        let all = diagnosis.lead?.evidence ?? [healthyLine]
+        return showApps ? all : all.filter { line in !diagnosis.pile.contains { $0.kind != .disk && line.contains($0.name) } }
     }
     private var healthyLine: String {
         diagnosis.verdict == .healthy ? "Checked and fine: " + diagnosis.checkedAndFine.map { $0.lowercased() }.joined(separator: ", ") + "." : "There wasn't enough to go on for an honest answer."
@@ -56,16 +72,18 @@ struct CardSheet: View {
     let machine: String?
     let isExample: Bool
     @State private var failed: String?
+    @State private var showApps = true
 
     var body: some View {
-        let card = Card(diagnosis: diagnosis, machine: machine, isExample: isExample)
+        let card = Card(diagnosis: diagnosis, machine: machine, isExample: isExample, showApps: showApps)
         VStack(alignment: .leading, spacing: 16) {
             if let image = card.image() {
                 Image(nsImage: image).resizable().frame(width: 640, height: 360).clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                     .accessibilityLabel("Result card: \(diagnosis.headline)")
             }
             HStack {
-                Text(failed ?? "It may name an app you have open. Nothing else about you is in it.").font(.system(size: 12)).foregroundStyle(failed == nil ? Look.faint : Look.accent)
+                if let failed { Text(failed).font(.system(size: 12)) }
+                else { Toggle("Show which apps are open", isOn: $showApps).font(.system(size: 13)) }
                 Spacer()
                 Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
                 Button("Save…") { save(card) }.keyboardShortcut(.defaultAction)

@@ -2,18 +2,25 @@
 
 **Why is my Mac slow?** Press one button, wait a few seconds, and get one plain answer with one safe thing to try.
 
-![The app explaining that memory is full](docs/memory.png)
+![Apps fall onto a bunny and squash it. Dragging Safari off lets it jump up again.](docs/demo.gif)
 
-(Working name. The picture uses example readings.)
+The apps using most of your Mac land on the bunny. Bigger means it uses more. Drag one off to quit it.
+
+(Working name. The pictures use example readings.)
 
 - **One answer first.** Other things it noticed are listed below, in order.
 - **Honest.** "Nothing is wrong right now" and "I'm not sure" are real answers. It says how sure it is, and lists what it could not check.
 - **Safe.** It never deletes files and never force quits. It can open the right settings page, or ask an app to quit normally, and it always asks you first.
+- **It checks its own advice.** When an app you dragged off has closed, it measures again instead of assuming that helped.
 - **Private.** It works offline. No account, no tracking.
+
+![The window with its answer](docs/memory.png)
 
 You can save the answer as a picture:
 
-![A result card saying nothing is wrong](docs/card-healthy.png)
+![A result card with a squashed bunny under five things](docs/card.png)
+
+You can leave out which apps you have open.
 
 ## Run it
 
@@ -65,9 +72,12 @@ Add `--json` to see the raw readings, or `--card result.png` to save the picture
 
 - `Sources/Diagnosis`: the rules. No system calls, so tests can use made-up readings.
 - `Sources/SystemReader`: reads the Mac. Changes nothing.
-- `Sources/BunnyMotion`: how the bunny moves. Springs and ear physics only, no drawing. The tests compare it with exact poses from the original design.
-- `Sources/LaptopDoctor`: the window, the bunny's drawing, the result card and `--print`.
-- `Resources/pet`: still pictures of the bunny for the card.
+- `Sources/BunnyMotion`: how the bunny moves and how things pile up on it. Physics only, no drawing. The tests compare it with exact poses from the original design.
+- `Sources/LaptopDoctor`: the window, the drawing, the result card and `--print`.
+
+## What is on the bunny
+
+Up to five things: open apps and programs that use at least 3% of the memory or 15% of the processor, and the disk if it is nearly full. The area of each one follows the reading, between a smallest size you can see and a largest that fits. Parts of macOS are left out because you can't do anything about them. A cardboard box is a program without a window, which the app won't try to quit.
 
 ## The bunny
 
@@ -77,4 +87,4 @@ An app about slow computers must be light itself. The bunny is drawn 60 times a 
 
 ![Every mood and movement](docs/bunny.png)
 
-`LaptopDoctor --bunny-sheet file.png` draws this sheet, which is handy after changing the drawing.
+`LaptopDoctor --bunny-sheet file.png` draws this sheet, and `--film folder` saves every picture of the animation at the top. Both are handy after changing the drawing.

@@ -1,12 +1,10 @@
 import SwiftUI
 
-/// Flat paper and one blue pencil, to match the bunny. The bunny is white, so the paper never is.
+/// One blue pencil on flat colour, to match the bunny. The bunny is white, so nothing behind it ever is.
 enum Look {
-    static let paper = Color(red: 0.953, green: 0.937, blue: 0.902)     // #F3EFE6
     static let ink = Color(red: 0.118, green: 0.169, blue: 0.361)       // the bunny's blue, a little darker for reading
     static let soft = ink.opacity(0.84)
     static let faint = ink.opacity(0.72)
-    static let accent = Color(red: 0.596, green: 0.333, blue: 0.031)    // the caramel ear, darkened for small text
 }
 
 extension View {
@@ -19,10 +17,12 @@ extension View {
 }
 
 struct MainButton: ButtonStyle {
+    /// On the night sky a blue button would vanish.
+    var night = false
     func makeBody(configuration c: Configuration) -> some View {
-        c.label.font(.system(size: 14, weight: .semibold)).foregroundStyle(.white)
+        c.label.font(.system(size: 14, weight: .semibold)).foregroundStyle(night ? Look.ink : .white)
             .padding(.horizontal, 20).padding(.vertical, 10)
-            .background(BunnyDrawing.line.opacity(c.isPressed ? 0.8 : 1), in: Capsule())
+            .background((night ? BunnyDrawing.caramel : BunnyDrawing.line).opacity(c.isPressed ? 0.8 : 1), in: Capsule())
             .contentShape(Capsule())
     }
 }

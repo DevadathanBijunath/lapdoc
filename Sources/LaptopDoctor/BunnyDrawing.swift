@@ -19,6 +19,8 @@ struct BunnyDrawing {
     let b: Bunny
     let pencil: Pencil
     let c: GraphicsContext
+    /// Something else is on its head, so no ice bag.
+    var loaded = false
 
     // MARK: - Tools
 
@@ -75,7 +77,7 @@ struct BunnyDrawing {
         }
         face()
         if b.mood == .sick { blanket() } else { paws() }
-        if b.mood == .verySick { iceBag() }
+        if b.mood == .verySick, !loaded { iceBag() }
         b.bits.forEach(bit)
     }
 

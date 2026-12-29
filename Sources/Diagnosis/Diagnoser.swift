@@ -87,7 +87,9 @@ public enum Diagnoser {
         }
 
         found.sort { ($0.weight, $0.confidence, $1.cause.rawValue) > ($1.weight, $1.confidence, $0.cause.rawValue) }
-        return answer(found: found, fine: fine, missing: missing, m: m)
+        var result = answer(found: found, fine: fine, missing: missing, m: m)
+        if result.verdict != .unsure { result.pile = pile(m, disk: found.first { $0.cause == .diskFull }, diskLeads: found.first?.cause == .diskFull) }
+        return result
     }
 
     // MARK: - The answer

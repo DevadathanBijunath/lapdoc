@@ -148,7 +148,7 @@ public enum SystemReader {
         var groups: [String: Measurements.AppUsage] = [:]
         for p in b.values where p.pid != ownPid && !(ownApp.hasSuffix(".app") && p.path.hasPrefix(ownApp)) {
             let file = p.path.split(separator: "/").last.map(String.init) ?? p.path
-            if file == "ps" { continue }
+            if file == "ps" || file == ProcessInfo.processInfo.processName { continue }     // not itself, nor another copy of itself
             let cores = max(0, p.cpuSeconds - (a[p.pid]?.cpuSeconds ?? p.cpuSeconds)) / elapsed
             let bundle = outerApp(p.path)
             let app = bundle.flatMap { running[$0] }
