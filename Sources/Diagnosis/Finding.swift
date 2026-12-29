@@ -48,6 +48,18 @@ public struct Finding: Codable, Equatable, Identifiable, Sendable {
     /// 0...100: how much this is likely to slow the computer right now. Used only for ordering and mood.
     public var weight: Int
     public var fix: Fix
+    /// The app or program behind it, if there is one.
+    public var app: Culprit?
+
+    public struct Culprit: Codable, Equatable, Sendable {
+        /// The same for every finding about the same app.
+        public var id: String
+        public var name: String
+        /// What it takes up, such as "3.2 GB of memory". `nil` when it just has a lot open.
+        public var uses: String?
+        public var howLong: String?
+        init(_ a: Measurements.AppUsage, uses: String? = nil, howLong: String? = nil) { id = a.bundleID ?? a.name; name = a.name; self.uses = uses; self.howLong = howLong }
+    }
 }
 
 public enum Mood: String, Codable, CaseIterable, Sendable {

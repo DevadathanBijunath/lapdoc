@@ -159,7 +159,7 @@ struct BunnyStage: View {
             let k = Self.scale(size), f = Self.floor(size)
             context.translateBy(x: f.x, y: f.y); context.scaleBy(x: k, y: k)
             BunnyDrawing(b: keeper.bunny, pencil: keeper.pencil, c: context, loaded: !keeper.pile.isEmpty).draw()
-            PileDrawing(pile: keeper.pile, loads: keeper.loads, pencil: keeper.pencil, frame: keeper.bunny.wobbleFrame, c: context).draw()
+            PileDrawing(pile: keeper.pile, loads: keeper.loads, pencil: keeper.pencil, frame: keeper.bunny.wobbleFrame, c: context, wholeNames: true).draw()
         }
     }
 

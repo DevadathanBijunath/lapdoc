@@ -52,7 +52,7 @@ import SystemReader
 
 /// Made-up readings for screenshots and design work: `--example memory`. Always labelled in the window.
 enum Example: String, CaseIterable {
-    case healthy, memory, disk, busy, unsure
+    case healthy, memory, disk, busy, unsure, several
 
     static func named(in args: [String]) -> Example? {
         args.firstIndex(of: "--example").flatMap { args.indices.contains($0 + 1) ? Example(rawValue: args[$0 + 1]) : nil }
@@ -62,7 +62,7 @@ enum Example: String, CaseIterable {
     func readings(without closed: Set<String>) -> Measurements {
         var m = readings
         m.apps?.removeAll { closed.contains($0.bundleID ?? "") }
-        if self == .memory, closed.contains("example.browser") { m.memory = .init(totalBytes: 8 * 1_073_741_824, swapUsedBytes: 1e9, swapBytesPerSecond: 0.2e6); m.disk?.freeBytes = 19e9 }
+        if self == .memory || self == .several, closed.contains("example.browser") { m.memory = .init(totalBytes: 8 * 1_073_741_824, swapUsedBytes: 1e9, swapBytesPerSecond: 0.2e6); m.cpu?.busy = 0.14; m.disk?.freeBytes = 19e9 }
         if self == .busy, closed.contains("example.export") { m.cpu?.busy = 0.12 }
         return m
     }
@@ -82,6 +82,11 @@ enum Example: String, CaseIterable {
             m.disk = .init(totalBytes: 245e9, freeBytes: 11e9); m.uptimeDays = 23
         case .disk: m.disk = .init(totalBytes: 245e9, freeBytes: 3.1e9)
         case .busy: m.cpu = .init(cores: 8, busy: 0.82); m.apps = [.init(name: "Video Export", bundleID: "example.export", coresUsed: 5.1, memoryBytes: 1 * gib)]
+        case .several:      // one app behind three problems, and two more besides
+            m.memory = .init(totalBytes: 8 * gib, pressure: .warning, swapUsedBytes: 5 * gib, swapBytesPerSecond: 48e6); m.cpu = .init(cores: 8, busy: 0.71)
+            m.apps = [.init(name: "Safari", kind: .browser, bundleID: "example.browser", coresUsed: 2.6, memoryBytes: 3.4 * gib, pageProcesses: 52), .init(name: "Photos", bundleID: "example.photos", coresUsed: 0.6, memoryBytes: 1.1 * gib),
+                      .init(name: "Music", bundleID: "example.music", memoryBytes: 0.6 * gib), .init(name: "Messages", bundleID: "example.messages", memoryBytes: 0.4 * gib)]
+            m.disk = .init(totalBytes: 245e9, freeBytes: 11e9); m.lowPowerMode = true; m.uptimeDays = 23; m.startupHelpers = 14
         case .unsure: m.memory = nil; m.heat = nil
         }
         return m

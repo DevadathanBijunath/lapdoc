@@ -142,16 +142,19 @@ public enum Diagnoser {
 
         let biggest = (m.apps ?? []).filter { $0.bundleID != nil }.max { $0.memoryBytes < $1.memoryBytes }
         var fix = Fix(.openActivityMonitor, "See what's using memory", "Opens Activity Monitor. Choose the Memory tab to see the biggest apps. Nothing is closed for you.")
+        var blamed: Finding.Culprit?
         // Something without a window may be the bigger user. Say so rather than point at the wrong app.
         let hidden = (m.apps ?? []).filter { $0.bundleID == nil && $0.kind != .system && $0.kind != .indexing }.max { $0.memoryBytes < $1.memoryBytes }
         if let hidden, hidden.memoryBytes >= max(0.75 * GiB, mem.totalBytes * 0.1), hidden.memoryBytes > (biggest?.memoryBytes ?? 0) {
             evidence.append("A program called \(hidden.name) is using the most, about \(gib(hidden.memoryBytes)).")
+            blamed = .init(hidden, uses: "\(gib(hidden.memoryBytes)) of memory")
         } else if let app = biggest, let id = app.bundleID, app.memoryBytes >= max(0.75 * GiB, mem.totalBytes * 0.1) {
             evidence.append("The biggest open app is \(app.name), using about \(gib(app.memoryBytes)).")
             fix = quit(app.name, id)
+            blamed = .init(app, uses: "\(gib(app.memoryBytes)) of memory")
         }
         return Finding(cause: .memoryFull, title: !certain ? "Memory may be running short" : heavy || mem.pressure == .critical ? "Memory is full" : "Memory is running short",
-                       evidence: evidence, confidence: confidence, weight: weight, fix: fix)
+                       evidence: evidence, confidence: confidence, weight: weight, fix: fix, app: blamed)
     }
 
     static func cpuFindings(_ m: Measurements) -> [Finding] {
@@ -173,7 +176,8 @@ public enum Diagnoser {
                         + (mild ? ["There is plenty left for other apps, but it will use more battery."] : ["That's fine if you asked it to do something big."]),
                     confidence: weight >= 78 ? .sure : .likely, weight: weight,
                     fix: top.bundleID.map { quit(top.name, $0) }
-                        ?? Fix(.openActivityMonitor, "Look at it in Activity Monitor", "Opens Activity Monitor, where \(top.name) is listed. Nothing is closed for you.")))
+                        ?? Fix(.openActivityMonitor, "Look at it in Activity Monitor", "Opens Activity Monitor, where \(top.name) is listed. Nothing is closed for you."),
+                    app: .init(top, uses: "\(percent(share)) of the processor", howLong: top.hardest.flatMap(howLong))))
             }
         }
         if let top = apps.first(where: { $0.kind == .system }), top.coresUsed / cores >= 0.25 {
@@ -222,7 +226,7 @@ public enum Diagnoser {
             cause: .browserHeavy, title: "\(b.name) has a lot open",
             evidence: ["It is running \(b.pageProcesses) page processes for tabs and extensions, using about \(gib(b.memoryBytes)) of memory."],
             confidence: memoryTrouble ? .likely : .maybe, weight: memoryTrouble ? 55 : 20,
-            fix: Fix(.advice, "Close tabs you don't need in \(b.name).", ""))
+            fix: Fix(.advice, "Close tabs you don't need in \(b.name).", ""), app: .init(b))
     }
 
     static func diskFinding(_ d: Measurements.Disk, memoryTrouble: Bool) -> Finding? {

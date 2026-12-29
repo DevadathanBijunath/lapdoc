@@ -10,7 +10,7 @@ func expect(_ ok: Bool, file: String = #fileID, line: Int = #line) {
 
 @main enum Runner {
     static func main() {
-        let all = DiagnoserTests.all + BunnyTests.all + PileTests.all + WatchTests.all
+        let all = DiagnoserTests.all + BunnyTests.all + PileTests.all + WatchTests.all + AnswerTests.all
         for (name, test) in all {
             let before = failures
             test()

@@ -7,12 +7,13 @@ import SwiftUI
 @MainActor enum Icons {
     private static var kept: [String: Image] = [:], labels: [String: (Image, CGSize)] = [:]
 
-    static func label(for l: Load) -> (Image, CGSize)? {
-        let key = l.name + "|" + l.amount
+    /// `whole` gives a long name more lines instead of shortening it.
+    static func label(for l: Load, whole: Bool) -> (Image, CGSize)? {
+        let key = l.name + "|" + l.amount + (whole ? "|" : "")
         if let i = labels[key] { return i }
-        let name = l.name.count > 17 ? l.name.prefix(16) + "…" : l.name
+        let long = l.name.count > 17, name = long && !whole ? l.name.prefix(16) + "…" : l.name
         let r = ImageRenderer(content: VStack(alignment: .leading, spacing: 1) {
-            Text(name).font(.system(size: 16.5, weight: .semibold))
+            Text(name).font(.system(size: 16.5, weight: .semibold)).frame(width: long && whole ? 152 : nil, alignment: .leading).fixedSize(horizontal: false, vertical: true)
             Text(l.amount).font(.system(size: 15)).opacity(0.8)
         }.foregroundStyle(Look.ink).fixedSize())
         r.scale = 3
@@ -50,7 +51,7 @@ import SwiftUI
 /// The things on the bunny, each like a sticker with a pencil line round it.
 @MainActor struct PileDrawing {
     let pile: Pile, loads: [String: Load], pencil: Pencil, frame: Int, c: GraphicsContext
-    var named = true, wide = 140.0
+    var named = true, wholeNames = false
 
     func draw() {
         for (i, it) in pile.items.enumerated() where it.phase != .waiting {
@@ -106,7 +107,7 @@ import SwiftUI
     private func label(_ l: Load, _ it: Pile.Item, _ c: GraphicsContext, lift: Double) {
         guard it.landed, it.phase == .stacked else { return }
         let x = it.at.x + it.half * 1.08 + 12
-        guard let (image, size) = Icons.label(for: l) else { return }
+        guard let (image, size) = Icons.label(for: l, whole: wholeNames) else { return }
         c.draw(image, in: CGRect(x: x, y: it.at.y - size.height / 2 - lift, width: size.width, height: size.height))
     }
 }
