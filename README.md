@@ -14,7 +14,7 @@ For Mac and Windows 11. The apps using most of your laptop land on the bunny. Bi
 - **Honest.** "Nothing is wrong right now" and "I'm not sure" are real answers. It says how sure it is, and lists what it could not check.
 - **Safe.** It never deletes files and never force quits. It can open the right settings page, or ask an app to quit normally, and it always asks you first.
 - **It checks its own advice.** When an app you dragged off has closed, it measures again instead of assuming that helped.
-- **It can keep watch (Mac, in the code but not in a release yet).** Turn on "Tell me when it's slow" and a small card appears when something is clearly wrong. It is off unless you turn it on.
+- **It can keep watch (Mac only for now).** Turn on "Tell me when it's slow" and a small card appears when something is clearly wrong. It is off unless you turn it on.
 - **Private.** It works offline. No account, no tracking.
 
 ![The window with its answer](docs/memory.png)
