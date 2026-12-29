@@ -127,6 +127,10 @@ An app about slow computers must be light itself. The bunny is drawn 60 times a 
 
 A Linux version. The page, the bunny and the rules in `windows/app` should work there as they are. It needs its own window and its own way to read the computer.
 
+## Support it
+
+LapDoc is free, and everything in it stays free. If it helped you, you can [sponsor it on GitHub](https://github.com/sponsors/DevadathanBijunath). A star helps too.
+
 ## License
 
 [MIT](LICENSE)
