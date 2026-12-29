@@ -2,10 +2,10 @@ import BunnyMotion
 import Diagnosis
 import SwiftUI
 
-struct LaptopDoctorApp: App {
+struct LapDocApp: App {
     @StateObject private var model = Model()
     var body: some Scene {
-        Window("Laptop Doctor", id: "main") {
+        Window("LapDoc", id: "main") {
             MainView().environmentObject(model)
                 .frame(minWidth: 900, idealWidth: 980, minHeight: 600, idealHeight: 660)
                 .preferredColorScheme(.light)

@@ -36,7 +36,7 @@ struct Card: View {
                 .font(.system(size: 25)).lineSpacing(5).foregroundStyle(Look.soft).padding(.top, 22)
                 Spacer(minLength: 20)
                 HStack {
-                    Text("Laptop Doctor").fontWeight(.semibold)
+                    Text("LapDoc").fontWeight(.semibold)
                     Spacer()
                     if let machine { Text(machine).foregroundStyle(Look.soft) }
                 }

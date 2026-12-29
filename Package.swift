@@ -2,7 +2,7 @@
 import PackageDescription
 
 let package = Package(
-    name: "LaptopDoctor",
+    name: "LapDoc",
     platforms: [.macOS(.v14)],
     targets: [
         // Pure rules. No system calls, so every answer can be tested with made-up readings.
@@ -11,7 +11,7 @@ let package = Package(
         .target(name: "SystemReader", dependencies: ["Diagnosis"]),
         // The bunny's springs and movements. Only maths, no drawing.
         .target(name: "BunnyMotion"),
-        .executableTarget(name: "LaptopDoctor", dependencies: ["Diagnosis", "SystemReader", "BunnyMotion"]),
+        .executableTarget(name: "LapDoc", dependencies: ["Diagnosis", "SystemReader", "BunnyMotion"]),
         // A plain program instead of a test target, so it runs without Xcode or a testing framework.
         .executableTarget(name: "DiagnosisTests", dependencies: ["Diagnosis", "SystemReader", "BunnyMotion"], path: "Tests/DiagnosisTests", exclude: ["golden.json"]),
     ]

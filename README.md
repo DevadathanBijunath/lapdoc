@@ -1,4 +1,6 @@
-# Laptop Doctor
+# LapDoc
+
+### See what's squashing your Mac.
 
 **Why is my Mac slow?** Press one button, wait a few seconds, and get one plain answer with one safe thing to try.
 
@@ -6,7 +8,7 @@
 
 The apps using most of your Mac land on the bunny. Bigger means it uses more. Drag one off to quit it.
 
-(Working name. The pictures use example readings.)
+(The pictures use example readings.)
 
 - **One answer first.** Other things it noticed are listed below, in order.
 - **Honest.** "Nothing is wrong right now" and "I'm not sure" are real answers. It says how sure it is, and lists what it could not check.
@@ -28,13 +30,13 @@ You need macOS 14 or later and Apple's free Command Line Tools (`xcode-select --
 
 ```sh
 ./scripts/build-app.sh
-open "build/Laptop Doctor.app"
+open build/LapDoc.app
 ```
 
 The same answer in a terminal:
 
 ```sh
-"build/Laptop Doctor.app/Contents/MacOS/LaptopDoctor" --print
+build/LapDoc.app/Contents/MacOS/LapDoc --print
 ```
 
 Add `--json` to see the raw readings, or `--card result.png` to save the picture. Add `--example memory` (or `healthy`, `disk`, `busy`, `unsure`) to use made-up readings.
@@ -73,7 +75,7 @@ Add `--json` to see the raw readings, or `--card result.png` to save the picture
 - `Sources/Diagnosis`: the rules. No system calls, so tests can use made-up readings.
 - `Sources/SystemReader`: reads the Mac. Changes nothing.
 - `Sources/BunnyMotion`: how the bunny moves and how things pile up on it. Physics only, no drawing. The tests compare it with exact poses from the original design.
-- `Sources/LaptopDoctor`: the window, the drawing, the result card and `--print`.
+- `Sources/LapDoc`: the window, the drawing, the result card and `--print`.
 
 ## What is on the bunny
 
@@ -87,4 +89,4 @@ An app about slow computers must be light itself. The bunny is drawn 60 times a 
 
 ![Every mood and movement](docs/bunny.png)
 
-`LaptopDoctor --bunny-sheet file.png` draws this sheet, and `--film folder` saves every picture of the animation at the top. Both are handy after changing the drawing.
+`LapDoc --bunny-sheet file.png` draws this sheet, and `--film folder` saves every picture of the animation at the top. Both are handy after changing the drawing.
