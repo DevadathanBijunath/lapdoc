@@ -24,7 +24,17 @@ You can save the answer as a picture:
 
 You can leave out which apps you have open.
 
-## Run it
+## Download
+
+For Macs with Apple silicon (M1 or later) and macOS 14 or later:
+
+1. Get `LapDoc.zip` from [the latest release](https://github.com/DevadathanBijunath/lapdoc/releases/latest) and open it.
+2. Move LapDoc to your Applications folder and open it.
+3. macOS will block it the first time, because the app is not signed with a paid Apple developer account. If you trust it, go to **System Settings → Privacy & Security** and choose **Open Anyway**. If you'd rather not, build it yourself from the code below.
+
+So far it has only been tested on one Mac, running macOS 26. If something looks wrong on yours, please [open an issue](https://github.com/DevadathanBijunath/lapdoc/issues).
+
+## Build it yourself
 
 You need macOS 14 or later and Apple's free Command Line Tools (`xcode-select --install`). Xcode is not needed.
 
@@ -90,3 +100,11 @@ An app about slow computers must be light itself. The bunny is drawn 60 times a 
 ![Every mood and movement](docs/bunny.png)
 
 `LapDoc --bunny-sheet file.png` draws this sheet, and `--film folder` saves every picture of the animation at the top. Both are handy after changing the drawing.
+
+## What's next
+
+A Windows version, then Linux.
+
+## License
+
+[MIT](LICENSE)

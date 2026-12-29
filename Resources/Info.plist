@@ -3,7 +3,7 @@
 <plist version="1.0"><dict>
   <key>CFBundleName</key><string>LapDoc</string>
   <key>CFBundleDisplayName</key><string>LapDoc</string>
-  <key>CFBundleIdentifier</key><string>org.example.lapdoc</string>
+  <key>CFBundleIdentifier</key><string>io.github.devadathanbijunath.lapdoc</string>
   <key>CFBundleExecutable</key><string>LapDoc</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundlePackageType</key><string>APPL</string>
