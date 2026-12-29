@@ -10,20 +10,22 @@ For Mac and Windows 11. The apps using most of your laptop land on the bunny. Bi
 
 (The pictures use example readings.)
 
-- **One answer first.** Other things it noticed are listed below, in order.
+- **One answer first.** It names the main problem, says why in a sentence, and gives you one button. On the Mac, everything else is folded away until you click. On Windows, it is listed below.
 - **Honest.** "Nothing is wrong right now" and "I'm not sure" are real answers. It says how sure it is, and lists what it could not check.
 - **Safe.** It never deletes files and never force quits. It can open the right settings page, or ask an app to quit normally, and it always asks you first.
 - **It checks its own advice.** When an app you dragged off has closed, it measures again instead of assuming that helped.
 - **It can keep watch (Mac only for now).** Turn on "Tell me when it's slow" and a small card appears when something is clearly wrong. It is off unless you turn it on.
 - **Private.** It works offline. No account, no tracking.
 
-![The window with its answer](docs/memory.png)
+![The Mac window with one answer, one button and "2 more things" folded away](docs/memory.png)
 
 You can save the answer as a picture:
 
 ![A result card with a squashed bunny under five things](docs/card.png)
 
 You can leave out which apps you have open.
+
+On the Mac, the keyboard works too: ⌘Return presses the main button, ⌘E opens the other problems, ⌘D opens the details and ⌘S saves the picture.
 
 ## Download
 
@@ -70,7 +72,7 @@ The same answer in a terminal:
 build/LapDoc.app/Contents/MacOS/LapDoc --print
 ```
 
-Add `--json` to see the raw readings, or `--card result.png` to save the picture. Add `--example memory` (or `healthy`, `disk`, `busy`, `unsure`) to use made-up readings.
+Add `--json` to see the raw readings, or `--card result.png` to save the picture. Add `--example memory` (or `healthy`, `disk`, `busy`, `unsure`, `several`) to use made-up readings.
 
 ## Test it
 
@@ -140,7 +142,7 @@ An app about slow computers must be light itself. The bunny is drawn 60 times a 
 
 ## What's next
 
-Keeping watch on Windows too. Then a Linux version. The page, the bunny and the rules in `windows/app` should work there as they are. It needs its own window and its own way to read the computer.
+The simpler answer screen and keeping watch on Windows too. Then a Linux version. The page, the bunny and the rules in `windows/app` should work there as they are. It needs its own window and its own way to read the computer.
 
 ## Support it
 
