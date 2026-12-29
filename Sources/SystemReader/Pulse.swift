@@ -19,6 +19,11 @@ public final class Pulse {
         guard let a = ticks, let b = t, b.total > a.total, let q = pages, let r = p else { return nil }
         return Beat(busy: (b.busy - a.busy) / (b.total - a.total), swap: max(0, r - q) * Double(vm_kernel_page_size) / max(SystemReader.seconds(time, now), 0.01))
     }
+    /// For watching in the background: a handful of counters, and no list of processes.
+    public func glance() -> Glance {
+        let b = beat(), level: Int32? = SystemReader.sysctl("kern.memorystatus_vm_pressure_level")
+        return Glance(pressure: level.flatMap { .init(rawValue: Int($0)) }, busy: b?.busy, swapBytesPerSecond: b?.swap, freeBytes: SystemReader.disk()?.freeBytes, heat: SystemReader.heat())
+    }
     public static func disk() -> Measurements.Disk? { SystemReader.disk() }
     public static func heat() -> Measurements.Heat? { SystemReader.heat() }
 }

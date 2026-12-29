@@ -4,7 +4,7 @@ set -e
 cd "$(dirname "$0")/.."
 . scripts/compile.sh
 compile_modules .build/app -O -wmo
-APP="build/LapDoc.app"
+APP="${APP:-build/LapDoc.app}"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 swiftc -sdk "$SDK" -target "$TARGET" -swift-version 5 -O -wmo -parse-as-library -module-name LapDoc \

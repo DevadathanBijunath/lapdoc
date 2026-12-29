@@ -14,6 +14,7 @@ For Mac and Windows 11. The apps using most of your laptop land on the bunny. Bi
 - **Honest.** "Nothing is wrong right now" and "I'm not sure" are real answers. It says how sure it is, and lists what it could not check.
 - **Safe.** It never deletes files and never force quits. It can open the right settings page, or ask an app to quit normally, and it always asks you first.
 - **It checks its own advice.** When an app you dragged off has closed, it measures again instead of assuming that helped.
+- **It can keep watch (Mac, in the code but not in a release yet).** Turn on "Tell me when it's slow" and a small card appears when something is clearly wrong. It is off unless you turn it on.
 - **Private.** It works offline. No account, no tracking.
 
 ![The window with its answer](docs/memory.png)
@@ -109,6 +110,18 @@ Add `--json` to see the raw readings, or `--card result.png` to save the picture
 - `windows`: the [Windows version](docs/windows.md).
 - `Sources/LapDoc`: the window, the drawing, the result card and `--print`.
 
+## Keeping watch
+
+Mac only for now. LapDoc must be open, but its window can be closed. Watching is done in three steps, and each runs only when the one before asks for it:
+
+1. **A glance** every 30 seconds at a few numbers macOS already keeps. On the Mac it was tested on, this used about 0.2% of one processor core.
+2. **One full check**, when three glances in a row look slow.
+3. **A closer look at the browser**, only when a browser is the main problem. If one page stands out, the card says how much it uses. macOS doesn't say which tab that is, so in Chrome and Firefox it tells you where to look.
+
+A card only appears for a clear problem. After one, it stays quiet for an hour, and for six hours about the same thing. It never closes anything by itself.
+
+To see a card with made-up readings: `LapDoc --example memory --notice`. To try watching without the wait: `LapDoc -watchInBackground YES --watch-fast`.
+
 ## What is on the bunny
 
 Up to five things: open apps and programs that use at least 3% of the memory or 15% of the processor, and the disk if it is nearly full. The area of each one follows the reading, between a smallest size you can see and a largest that fits. Parts of macOS are left out because you can't do anything about them. A cardboard box is a program without a window, which the app won't try to quit.
@@ -125,7 +138,7 @@ An app about slow computers must be light itself. The bunny is drawn 60 times a 
 
 ## What's next
 
-A Linux version. The page, the bunny and the rules in `windows/app` should work there as they are. It needs its own window and its own way to read the computer.
+Keeping watch on Windows too. Then a Linux version. The page, the bunny and the rules in `windows/app` should work there as they are. It needs its own window and its own way to read the computer.
 
 ## Support it
 

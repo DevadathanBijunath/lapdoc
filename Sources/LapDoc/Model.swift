@@ -36,6 +36,12 @@ import SystemReader
         }
     }
 
+    /// Something the background watch found.
+    func present(_ d: Diagnosis, _ m: Measurements) {
+        guard phase != .checking else { return }
+        machine = Self.describe(m); note = nil; phase = .done(d)
+    }
+
     /// Runs only after the person confirmed. The strongest thing here is a normal, refusable quit request.
     /// `closed` hears whether an app that was asked to quit really did.
     func perform(_ fix: Fix, closed: @escaping (Bool) -> Void = { _ in }) {

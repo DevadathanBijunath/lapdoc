@@ -135,8 +135,10 @@ public enum SystemReader {
     }
 
     static let indexers: Set<String> = ["mds", "mds_stores", "mdworker", "mdworker_shared", "mdbulkimport", "photoanalysisd", "mediaanalysisd", "photolibraryd"]
-    static let browsers: Set<String> = ["com.google.Chrome", "com.apple.Safari", "org.mozilla.firefox", "com.microsoft.edgemac",
-                                        "com.brave.Browser", "company.thebrowser.Browser", "com.operasoftware.Opera", "com.vivaldi.Vivaldi", "org.chromium.Chromium"]
+    static func isPage(_ path: String) -> Bool {
+        let file = path.split(separator: "/").last ?? ""
+        return file.contains("Renderer") || file.contains("Web Content") || file == "plugin-container"
+    }
     static let neverQuit: Set<String> = ["com.apple.finder", "com.apple.dock", "com.apple.loginwindow", "com.apple.systemuiserver"]
 
     static func usage(from a: [Int32: Proc], to b: [Int32: Proc], elapsed: Double) -> [Measurements.AppUsage] {
@@ -156,7 +158,7 @@ public enum SystemReader {
 
             let kind: Measurements.AppUsage.Kind
             if indexers.contains(file) { kind = .indexing }
-            else if let id, browsers.contains(id) { kind = .browser }
+            else if let id, Diagnosis.browsers.contains(id) { kind = .browser }
             else if bundle?.hasPrefix("/System/Applications") == true { kind = .app }
             else if p.path.hasPrefix("/System/") || p.path.hasPrefix("/usr/libexec") || p.path.hasPrefix("/usr/sbin") || p.path.hasPrefix("/sbin") || p.path.hasPrefix("/Library/Apple") { kind = .system }
             else { kind = bundle == nil ? .tool : .app }
@@ -167,7 +169,7 @@ public enum SystemReader {
             if let app, let id, app.activationPolicy == .regular, !neverQuit.contains(id) { g.bundleID = id }
             g.coresUsed += cores
             g.memoryBytes += footprint(p.pid) ?? p.residentBytes
-            if kind == .browser, file.contains("Renderer") || file.contains("Web Content") || file == "plugin-container" { g.pageProcesses += 1 }
+            if kind == .browser, isPage(p.path) { g.pageProcesses += 1 }
             groups[key] = g
         }
         return Array(groups.values)

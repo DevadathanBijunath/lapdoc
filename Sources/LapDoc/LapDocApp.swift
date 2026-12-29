@@ -3,7 +3,9 @@ import Diagnosis
 import SwiftUI
 
 struct LapDocApp: App {
+    @NSApplicationDelegateAdaptor private var delegate: AppDelegate
     @StateObject private var model = Model()
+    @ObservedObject private var watching = Watching.shared
     var body: some Scene {
         Window("LapDoc", id: "main") {
             MainView().environmentObject(model)
@@ -13,8 +15,31 @@ struct LapDocApp: App {
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 980, height: 660)
         .commands {
-            CommandGroup(after: .appInfo) { Button("Check My Mac") { model.check() }.keyboardShortcut("r") }
+            CommandGroup(after: .appInfo) { 
+                Button("Check My Mac") { model.check() }.keyboardShortcut("r")
+                Toggle("Watch in the Background", isOn: watching.toggle)
+            }
         }
+        // Always visible while it watches, so nobody has to wonder whether it is running.
+        MenuBarExtra("LapDoc is watching", systemImage: "hare", isInserted: watching.toggle) { WatchMenu().environmentObject(model) }
+    }
+}
+
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    func applicationDidFinishLaunching(_ n: Notification) { Watching.shared.begin() }
+    /// Closing the window quits, unless it was asked to keep watching.
+    func applicationShouldTerminateAfterLastWindowClosed(_ app: NSApplication) -> Bool { !Watching.shared.isOn }
+}
+
+private struct WatchMenu: View {
+    @EnvironmentObject private var model: Model
+    @Environment(\.openWindow) private var openWindow
+    var body: some View {
+        Text("Watching quietly")
+        Button("Check My Mac") { openWindow(id: "main"); NSApp.activate(); model.check() }
+        Divider()
+        Button("Stop Watching") { Watching.shared.isOn = false; if !NSApp.windows.contains(where: { $0.isVisible && $0.canBecomeMain }) { NSApp.terminate(nil) } }
+        Button("Quit LapDoc") { NSApp.terminate(nil) }
     }
 }
 
@@ -28,6 +53,8 @@ struct MainView: View {
     @Environment(\.accessibilityReduceMotion) private var still
     @State private var asking: Question?
     @State private var showCard = false
+    @ObservedObject private var watching = Watching.shared
+    @Environment(\.openWindow) private var openWindow
     @StateObject private var keeper = BunnyKeeper(mood: .sleeping)
     private let stageWidth: CGFloat = 420
     /// A step to agree to, and the thing on the pile it is about.
@@ -52,6 +79,8 @@ struct MainView: View {
         .ignoresSafeArea()
         .onAppear {
             keeper.setCalm(still)
+            if model.phase != .ready { keeper.show(model.phase) }       // the window was closed and opened again
+            Watching.shared.show = { [model] d, m in openWindow(id: "main"); NSApp.activate(); model.present(d, m) }
             keeper.ask = { asking = Question(fix: $0.fix, thing: $0.id) }
             if CommandLine.arguments.contains("--measure"), !CommandLine.arguments.contains("asleep") { model.check() }
         }
@@ -89,6 +118,15 @@ struct MainView: View {
                     .font(.system(size: 17)).opacity(0.9).lineSpacing(4).fixedSize(horizontal: false, vertical: true)
                 Button("Check My Mac") { model.check() }.buttonStyle(MainButton(night: true)).keyboardShortcut(.defaultAction).padding(.top, 6)
                 Text("Nothing is changed, and nothing leaves this Mac.").font(.system(size: 12)).opacity(0.75)
+                Toggle(isOn: watching.toggle) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Tell me when it's slow").font(.system(size: 14, weight: .medium))
+                        Text(watching.isOn ? "I'll keep a light watch, even with this window closed. Open LapDoc again to turn it off." : "Keeps a light watch in the background. Off unless you turn it on.")
+                            .font(.system(size: 12)).opacity(0.75).fixedSize(horizontal: false, vertical: true)
+                    }
+                    .frame(width: 330, alignment: .leading)      // so the switch stays put when the words change
+                }
+                .toggleStyle(.switch).tint(BunnyDrawing.caramel).environment(\.colorScheme, .dark).padding(.top, 18)
             }
             .foregroundStyle(.white).padding(.trailing, 40).padding(.bottom, 40).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading).transition(.turn)
         case .checking:
