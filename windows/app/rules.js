@@ -1,0 +1,214 @@
+// Turns readings into an answer. Pure: same readings in, same answer out.
+// The same ideas as Sources/Diagnosis on the Mac, with limits chosen again for Windows.
+// The limits are judgement calls, kept in one place so they can be argued about.
+(function (root) {
+'use strict'
+const MiB = 1048576, GiB = 1073741824
+const LIMIT = {
+  problem: 40,                                      // below this a finding is only a side note
+  memoryTight: 0.10, memoryFull: 0.05,              // share of memory still available
+  promisedHigh: 0.92,                               // memory promised to apps, out of memory and page file together
+  trafficHeavy: 20 * MiB, trafficSome: 4 * MiB,     // bytes a second between memory and disk
+  diskTiny: 5 * GiB, diskLow: 15 * GiB,
+  cpuHigh: 0.85, cpuBusy: 0.60,
+}
+
+const trim = v => { const r = Math.round(v * 10) / 10; return r >= 20 || r === Math.round(r) ? String(Math.round(r)) : r.toFixed(1) }
+const gb = b => trim(b / GiB) + ' GB'               // Windows counts both memory and disks this way
+const mb = b => Math.round(b / MiB) + ' MB'
+const percent = f => Math.round(f * 100) + '%'
+const SURE = { maybe: 0, likely: 1, sure: 2 }
+const has = v => v !== null && v !== undefined
+
+const fix = (action, title, explanation = '', id) => ({ action, title, explanation, id })
+const taskManager = title => fix('taskManager', title, 'Opens Task Manager, which lists everything that is running. Nothing is closed for you.')
+const close = a => fix('close', 'Close ' + a.name,
+  `This asks ${a.name} to close, the same as pressing its X. It may ask you to save first. If you still need ${a.name}, close some of its windows or tabs instead.`, a.id)
+
+function impact(f) {
+  if (f.confidence === 'sure') return 'Slowing it down'
+  if (f.confidence === 'likely') return 'Probably slowing it'
+  return f.weight >= LIMIT.problem ? 'Might be slowing it' : 'Just a note'
+}
+
+function memoryFinding(m) {
+  const mem = m.memory
+  if (!mem) return null
+  const left = mem.availableBytes / mem.totalBytes, rate = mem.trafficBytesPerSecond || 0
+  const promised = mem.commitLimitBytes ? mem.commitBytes / mem.commitLimitBytes : 0
+  const full = left < LIMIT.memoryFull || mem.low === true, tight = left < LIMIT.memoryTight, crowded = promised >= LIMIT.promisedHigh
+  // Lots of memory in use is normal on Windows, and so is reading files from the disk. Only the two together are trouble.
+  const heavy = rate >= LIMIT.trafficHeavy, some = rate >= LIMIT.trafficSome
+  let weight, confidence
+  if (full && heavy) [weight, confidence] = [95, 'sure']
+  else if (full) [weight, confidence] = [75, 'likely']
+  else if (tight && heavy) [weight, confidence] = [80, 'likely']
+  else if (crowded) [weight, confidence] = [62, 'likely']
+  else if (tight && some) [weight, confidence] = [62, 'likely']
+  else if (tight) [weight, confidence] = [45, 'maybe']
+  else return null
+
+  const certain = confidence !== 'maybe'
+  const evidence = [`This PC has ${gb(mem.totalBytes)} of memory, and only ${gb(mem.availableBytes)} is free for new things.`]
+  if (crowded && !full && !tight) evidence[0] = `Windows has promised ${gb(mem.commitBytes)} to what's open, out of the ${gb(mem.commitLimitBytes)} it can give.`
+  if (some) evidence.push(`It is moving about ${mb(rate)} every second between memory and the disk, which is much slower.`)
+  else if (!certain) evidence.push("It isn't using the disk to make up for it yet, so I'm less certain.")
+
+  const size = a => a.memoryBytes, worth = a => a && a.memoryBytes >= Math.max(0.75 * GiB, mem.totalBytes * 0.1)
+  const most = list => list.sort((a, b) => size(b) - size(a))[0]
+  const app = most((m.apps || []).filter(a => a.id)), hidden = most((m.apps || []).filter(a => !a.id && a.kind === 'tool'))
+  let step = taskManager("See what's using memory")
+  if (worth(hidden) && size(hidden) > (app ? size(app) : 0)) evidence.push(`A program called ${hidden.name} is using the most, about ${gb(size(hidden))}.`)
+  else if (worth(app)) { evidence.push(`The biggest open app is ${app.name}, using about ${gb(size(app))}.`); step = close(app) }
+  return { cause: 'memoryFull', title: !certain ? 'Memory may be running short' : full || heavy ? 'Memory is full' : 'Memory is running short', evidence, confidence, weight, fix: step }
+}
+
+// Work Windows does by itself. Always worth waiting for, and never something to switch off.
+const CHORES = {
+  indexing: ['Windows is sorting your files for search', 'It stops by itself when it is done.'],
+  scanning: ['Windows is checking your files for viruses', 'It keeps you safe, and it stops by itself when it is done.'],
+  updating: ['Windows is updating itself', 'It stops by itself when it is done. It may ask you to restart.'],
+}
+function choreFindings(m) {
+  if (!m.apps) return []
+  const cores = Math.max((m.cpu && m.cpu.cores) || 8, 1)
+  return Object.keys(CHORES).flatMap(kind => {
+    const used = m.apps.filter(a => a.kind === kind).reduce((s, a) => s + a.coresUsed, 0), share = used / cores
+    if (used < 0.5) return []
+    return [{ cause: kind, title: CHORES[kind][0], evidence: [`This background work is using about ${percent(share)} of the processor.`, CHORES[kind][1]],
+      confidence: 'likely', weight: share >= 0.25 ? 58 : share >= 0.1 ? 42 : 25, fix: fix('advice', 'Leave the PC plugged in and let it finish.') }]
+  })
+}
+
+function cpuFindings(m, chores) {
+  const cpu = m.cpu
+  if (!cpu || !(cpu.cores > 0)) return []
+  const out = [], apps = (m.apps || []).filter(a => !CHORES[a.kind]).sort((a, b) => b.coresUsed - a.coresUsed)
+  const top = apps.find(a => a.kind !== 'system')
+  if (top) {
+    const share = top.coresUsed / cpu.cores
+    const weight = share >= 0.5 ? 78 : share >= 0.25 && cpu.busy >= LIMIT.cpuBusy ? 58 : share >= 0.25 ? 42 : top.coresUsed >= 0.9 ? 25 : 0
+    if (weight) {
+      const mild = weight < LIMIT.problem, who = top.kind === 'tool' ? `A program called ${top.name}` : top.name
+      out.push({ cause: 'busyApp', title: mild ? `${who} is working hard` : `${who} is using a lot of the processor`,
+        evidence: [`It is using about ${percent(share)} of this PC's processing power.`, mild ? 'There is plenty left for other apps, but it will use more battery.' : "That's fine if you asked it to do something big."],
+        confidence: weight >= 78 ? 'sure' : 'likely', weight, fix: top.id ? close(top) : taskManager('Look at it in Task Manager') })
+    }
+  }
+  const system = apps.find(a => a.kind === 'system')
+  if (system && system.coresUsed / cpu.cores >= 0.25) out.push({ cause: 'systemBusy', title: 'Windows is busy with its own work',
+    evidence: [`A part of Windows called ${system.name} is using about ${percent(system.coresUsed / cpu.cores)} of the processor.`, 'This usually passes.'],
+    confidence: 'maybe', weight: cpu.busy >= LIMIT.cpuBusy ? 48 : 30, fix: fix('advice', 'Give it a few minutes, then check again.') })
+  const explained = out.concat(chores).some(f => f.weight >= 48)
+  if (cpu.busy >= LIMIT.cpuHigh && !explained) out.push({ cause: 'busyOverall', title: 'Too many things are running at once',
+    evidence: [`The processor is ${percent(cpu.busy)} busy, and no single app stands out.`], confidence: 'likely', weight: 60, fix: taskManager("See what's running") })
+  else if (!out.length && !explained && cpu.busy >= LIMIT.cpuBusy) out.push({ cause: 'busyOverall', title: 'The processor is fairly busy',
+    evidence: [`It is ${percent(cpu.busy)} busy, shared between many things. There is still some room.`], confidence: 'maybe', weight: 30, fix: taskManager("See what's running") })
+  return out
+}
+
+function browserFinding(m, trouble) {
+  const b = (m.apps || []).filter(a => a.kind === 'browser').sort((x, y) => y.memoryBytes - x.memoryBytes)[0], total = m.memory ? m.memory.totalBytes : Infinity
+  if (!b || !(b.pageProcesses >= 40 || (b.memoryBytes >= 2 * GiB && b.memoryBytes >= total * 0.3))) return null
+  return { cause: 'browserHeavy', title: `${b.name} has a lot open`,
+    evidence: [`It is running ${b.pageProcesses} page processes for tabs and extensions, using about ${gb(b.memoryBytes)} of memory.`],
+    confidence: trouble ? 'likely' : 'maybe', weight: trouble ? 55 : 20, fix: fix('advice', `Close tabs you don't need in ${b.name}.`) }
+}
+
+function diskFinding(d, trouble) {
+  const free = d.freeBytes, weight = free < 1.5 * GiB ? 85 : free < LIMIT.diskTiny ? 68 : free < LIMIT.diskLow && free / d.totalBytes < 0.1 ? 45 : 0
+  if (!weight) return null
+  return { cause: 'diskFull', title: 'The disk is almost full',
+    evidence: [`${gb(free)} is free out of ${gb(d.totalBytes)}.`, trouble ? 'Windows uses that space when memory runs short, so the two can add up.' : 'Windows needs free space to work, and updates may fail.'],
+    confidence: weight >= 85 ? 'sure' : weight >= 60 ? 'likely' : 'maybe', weight,
+    fix: fix('storage', 'Open Storage settings', 'Opens Settings at Storage, which shows what takes up space. You decide what to remove.') }
+}
+
+// The five biggest things a person could do something about. Windows' own parts are left out.
+function pileOf(m, disk, diskLeads) {
+  const memory = m.memory ? m.memory.totalBytes : Infinity, cores = Math.max((m.cpu && m.cpu.cores) || 8, 1)
+  let out = (m.apps || []).filter(a => a.kind !== 'system' && !CHORES[a.kind]).flatMap(a => {
+    const held = a.memoryBytes / memory, work = a.coresUsed / cores, busy = work >= 0.15 && work > held
+    if (held < 0.03 && !busy) return []
+    return [{ id: a.id || 'program:' + a.name, name: a.name, kind: a.id ? 'app' : 'program', share: Math.min(1, busy ? work : held), amount: busy ? percent(work) + ' of processor' : gb(a.memoryBytes), isBusy: busy,
+      fix: a.id ? close(a) : fix('taskManager', 'Look at it in Task Manager', `${a.name} has no window, so I can't ask it to close. This opens Task Manager, where it is listed. Nothing is closed for you.`) }]
+  }).sort((a, b) => b.share - a.share || (a.id < b.id ? -1 : 1)).slice(0, 5)
+  if (disk && disk.weight >= LIMIT.problem) {
+    const full = { id: 'disk', name: 'Full disk', kind: 'disk', share: 1 - m.disk.freeBytes / m.disk.totalBytes, amount: gb(m.disk.freeBytes) + ' free', isBusy: false, fix: disk.fix }
+    out = diskLeads ? [full, ...out.slice(0, 4)] : [...out.slice(0, 4), full]
+  }
+  return out
+}
+
+// A missing reading means "could not check". It is never treated as fine.
+function diagnose(m) {
+  const found = [], fine = [], missing = []
+  const memory = memoryFinding(m), trouble = !!memory && memory.weight >= LIMIT.problem
+  if (memory) found.push(memory)
+  if (!m.memory) missing.push('Memory'); else if (!memory) fine.push('Memory')
+
+  const chores = choreFindings(m), cpu = cpuFindings(m, chores)
+  found.push(...cpu, ...chores)
+  if (!m.cpu) missing.push('Processor'); else if (!cpu.length) fine.push('Processor')
+  if (!m.apps) missing.push('Open apps'); else if (!chores.length) fine.push('Windows\' own work')
+
+  const browser = browserFinding(m, trouble)
+  if (browser) found.push(browser)
+
+  let disk = null
+  if (m.disk && m.disk.totalBytes > 0) { disk = diskFinding(m.disk, trouble); if (disk) found.push(disk); else fine.push('Disk space') } else missing.push('Disk space')
+
+  missing.push('Heat')        // Windows has no dependable reading without administrator rights
+
+  if (!has(m.batterySaver)) missing.push('Power mode')
+  else if (!m.batterySaver) fine.push('Power mode')
+  else found.push({ cause: 'batterySaver', title: 'Battery saver is on', evidence: ['Windows holds apps back in this mode to save battery.'], confidence: 'likely', weight: m.cpu && m.cpu.busy >= LIMIT.cpuBusy ? 60 : 45,
+    fix: fix('battery', 'Open Battery settings', 'Opens Settings at Power and battery. You can turn Battery saver off there. The battery will run down faster.') })
+
+  if (!has(m.uptimeDays)) missing.push('Last restart')
+  else if (m.uptimeDays >= 14) found.push({ cause: 'longUptime', title: 'It has not restarted in a while',
+    evidence: [`The last restart was ${Math.floor(m.uptimeDays)} days ago.`, 'Shutting down often doesn\'t count, because Windows saves its state to start faster. Restarting does.'],
+    confidence: 'maybe', weight: trouble ? 35 : m.uptimeDays >= 30 ? 25 : 15, fix: fix('advice', 'Save your work, then choose Restart from the Start menu.') })
+
+  if (!has(m.startupApps)) missing.push('Startup apps')
+  else if (m.startupApps >= 12) found.push({ cause: 'startupApps', title: 'Many apps start by themselves', evidence: [`I found ${m.startupApps} apps set to start with Windows.`, "I can't tell how much each one slows things down."],
+    confidence: 'maybe', weight: 20, fix: fix('startup', 'Open Startup settings', 'Opens Settings at Startup apps. You choose what stays on. Nothing is changed for you.') })
+
+  // Hardware is only ever blamed when it is visibly the limit right now.
+  if (trouble && m.memory.totalBytes <= 8.5 * GiB) found.push({ cause: 'smallMemory', title: "This PC is small for what's open",
+    evidence: [`It has ${gb(m.memory.totalBytes)} of memory.`, 'It should be quicker with fewer things open at once. Some laptops also let you add more memory.'],
+    confidence: SURE[memory.confidence] < 1 ? 'maybe' : 'likely', weight: 38, fix: fix('advice', 'Keep fewer apps and tabs open at the same time.') })
+
+  found.sort((a, b) => b.weight - a.weight || SURE[b.confidence] - SURE[a.confidence] || (a.cause < b.cause ? -1 : 1))
+  found.forEach(f => { f.impact = impact(f) })
+  const lead = found[0], rest = { checkedAndFine: fine, couldNotCheck: missing, pile: [] }
+  if (lead && lead.weight >= LIMIT.problem) return { ...rest, verdict: 'problem', mood: lead.weight >= 85 ? 'verySick' : lead.weight >= 60 ? 'sick' : 'tired', headline: lead.title, detail: '', lead, others: found.slice(1), pile: pileOf(m, disk, lead.cause === 'diskFull') }
+  // Without memory and processor readings there is no basis for "all good".
+  if (!m.memory || !m.cpu) return { ...rest, verdict: 'unsure', mood: 'sleeping', headline: "I'm not sure", detail: "I couldn't read enough to give you an honest answer. I found nothing wrong in the parts I could check.", lead: null, others: found }
+  return { ...rest, verdict: 'healthy', mood: 'healthy', headline: 'Nothing is wrong right now', lead: null, others: found, pile: pileOf(m, disk, false),
+    detail: `I watched for ${Math.round(m.seconds || 6)} seconds and saw nothing slowing this PC. If it feels slow later, check again while it's happening.` }
+}
+
+// Made-up readings for pictures and design work. Always labelled in the window.
+const EXAMPLES = ['healthy', 'memory', 'disk', 'busy', 'unsure']
+function example(name, closed = []) {
+  const app = (id, name, gib, o = {}) => ({ id: 'example.' + id, name, kind: 'app', coresUsed: 0, memoryBytes: gib * GiB, pageProcesses: 0, ...o })
+  const m = { memory: { totalBytes: 8 * GiB, availableBytes: 3.6 * GiB, commitBytes: 6 * GiB, commitLimitBytes: 12 * GiB, trafficBytesPerSecond: 0.2 * MiB, low: false }, cpu: { cores: 8, busy: 0.14 },
+    apps: [app('browser', 'Edge', 1.1, { kind: 'browser', coresUsed: 0.2, pageProcesses: 9 }), app('music', 'Media Player', 0.5), app('notes', 'Notepad', 0.3)],
+    disk: { totalBytes: 237 * GiB, freeBytes: 96 * GiB }, batterySaver: false, uptimeDays: 4, startupApps: 5, machine: { chip: 'Intel Core i5' }, seconds: 6 }
+  if (name === 'memory') {
+    m.memory = { totalBytes: 8 * GiB, availableBytes: 0.3 * GiB, commitBytes: 13 * GiB, commitLimitBytes: 16 * GiB, trafficBytesPerSecond: 64 * MiB, low: false }
+    m.apps = [app('browser', 'Edge', 3.2, { kind: 'browser', coresUsed: 0.6, pageProcesses: 46 }), app('photos', 'Photos', 1.2), app('music', 'Media Player', 0.7), app('notes', 'Notepad', 0.5)]
+    m.disk.freeBytes = 11 * GiB; m.uptimeDays = 23
+    if (closed.includes('example.browser')) { m.memory = { ...m.memory, availableBytes: 3.4 * GiB, commitBytes: 7 * GiB, trafficBytesPerSecond: 0.2 * MiB }; m.disk.freeBytes = 25 * GiB }
+  }
+  if (name === 'disk') m.disk.freeBytes = 3.1 * GiB
+  if (name === 'busy') { m.cpu.busy = closed.length ? 0.12 : 0.82; m.apps = [app('export', 'Video Export', 1, { coresUsed: 5.1 })] }
+  if (name === 'unsure') m.memory = null
+  m.apps = m.apps.filter(a => !closed.includes(a.id))
+  return m
+}
+
+root.Rules = { diagnose, example, EXAMPLES, LIMIT, GiB, MiB, gb, mb, percent }
+if (typeof module !== 'undefined') module.exports = root.Rules
+})(typeof window === 'undefined' ? globalThis : window)

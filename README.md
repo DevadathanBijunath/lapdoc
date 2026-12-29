@@ -1,12 +1,12 @@
 # LapDoc
 
-### See what's squashing your Mac.
+### See what's squashing your laptop.
 
-**Why is my Mac slow?** Press one button, wait a few seconds, and get one plain answer with one safe thing to try.
+**Why is my laptop slow?** Press one button, wait a few seconds, and get one plain answer with one safe thing to try.
 
 ![Apps fall onto a bunny and squash it. Dragging Safari off lets it jump up again.](docs/demo.gif)
 
-The apps using most of your Mac land on the bunny. Bigger means it uses more. Drag one off to quit it.
+For Mac and Windows 11. The apps using most of your laptop land on the bunny. Bigger means it uses more. Drag one off to close it.
 
 (The pictures use example readings.)
 
@@ -26,9 +26,23 @@ You can leave out which apps you have open.
 
 ## Download
 
+Both are on [the latest release](https://github.com/DevadathanBijunath/lapdoc/releases/latest).
+
+### Windows 11
+
+![The Windows version with its answer](docs/windows.png)
+
+1. Get `LapDoc-Windows.zip`, right-click it and choose **Extract All**. Keep the files together.
+2. Open `LapDoc.exe` in the new folder. Nothing gets installed.
+3. Windows may warn you the first time, because the app is not signed with a paid certificate. If you trust it, choose **More info**, then **Run anyway**. If Smart App Control is on, Windows may block it completely. Leave that protection on.
+
+So far it has only been tested on one laptop, a Dell with Windows 11 Pro. [More about the Windows version](docs/windows.md).
+
+### Mac
+
 For Macs with Apple silicon (M1 or later) and macOS 14 or later:
 
-1. Get `LapDoc.zip` from [the latest release](https://github.com/DevadathanBijunath/lapdoc/releases/latest) and open it.
+1. Get `LapDoc.zip` and open it.
 2. Move LapDoc to your Applications folder and open it.
 3. macOS will block it the first time, because the app is not signed with a paid Apple developer account. If you trust it, go to **System Settings → Privacy & Security** and choose **Open Anyway**. If you'd rather not, build it yourself from the code below.
 
@@ -36,7 +50,13 @@ So far it has only been tested on one Mac, running macOS 26. If something looks 
 
 ## Build it yourself
 
-You need macOS 14 or later and Apple's free Command Line Tools (`xcode-select --install`). Xcode is not needed.
+On Windows 11, this uses the compiler that comes with Windows:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File windows\build.ps1
+```
+
+The rest of this page is about the Mac version. You need macOS 14 or later and Apple's free Command Line Tools (`xcode-select --install`). Xcode is not needed.
 
 ```sh
 ./scripts/build-app.sh
@@ -85,7 +105,8 @@ Add `--json` to see the raw readings, or `--card result.png` to save the picture
 - `Sources/Diagnosis`: the rules. No system calls, so tests can use made-up readings.
 - `Sources/SystemReader`: reads the Mac. Changes nothing.
 - `Sources/BunnyMotion`: how the bunny moves and how things pile up on it. Physics only, no drawing. The tests compare it with exact poses from the original design.
-- `bunny`: the original web version of the bunny. The Mac app is a port of it, and the Windows app will use it directly.
+- `bunny`: the original web version of the bunny. The Mac app is a port of it, and the Windows app uses it directly.
+- `windows`: the [Windows version](docs/windows.md).
 - `Sources/LapDoc`: the window, the drawing, the result card and `--print`.
 
 ## What is on the bunny
@@ -104,7 +125,7 @@ An app about slow computers must be light itself. The bunny is drawn 60 times a 
 
 ## What's next
 
-A Windows version, then Linux. The [plan for Windows](docs/windows.md) is written; the app is not.
+A Linux version. The page, the bunny and the rules in `windows/app` should work there as they are. It needs its own window and its own way to read the computer.
 
 ## License
 

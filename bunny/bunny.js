@@ -41,6 +41,17 @@ function smooth(p, closed, k = 7) {
   return out
 }
 
+// A line whose width changes along the way, as one filled shape. Stroking each short piece looks the same but takes many times longer.
+function ribbon(c, p, width, col) {
+  const left = [], right = [], n = p.length
+  for (let i = 0; i < n; i++) {
+    const a = p[Math.max(0, i - 1)], b = p[Math.min(n - 1, i + 1)], d = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, h = width(Math.max(1, i)) / 2, x = -(b[1] - a[1]) / d * h, y = (b[0] - a[0]) / d * h
+    left.push([p[i][0] + x, p[i][1] + y]); right.push([p[i][0] - x, p[i][1] - y])
+  }
+  const cap = (i, from) => { const h = width(Math.max(1, i)) / 2, t = Math.atan2(from[1] - p[i][1], from[0] - p[i][0]); c.arc(p[i][0], p[i][1], h, t, t - PI, true) }
+  c.fillStyle = col; c.beginPath(); left.forEach(q => c.lineTo(q[0], q[1])); cap(n - 1, left[n - 1]); for (let i = n - 1; i >= 0; i--) c.lineTo(right[i][0], right[i][1]); cap(0, right[0]); c.closePath(); c.fill()
+}
+
 class Bunny {
   constructor(o = {}) {
     this.look = o.look || 'print'; this.calm = !!o.calm; this.rand = o.rand || Math.random
@@ -134,13 +145,11 @@ class Bunny {
     const wob = (p, i, seed) => L.boil ? [p[0] + noise(i * .23, seed + frame % 4 * 9) * L.boil, p[1] + noise(i * .23, seed + 40 + frame % 4 * 9) * L.boil] : p
     const fill = (p, col, sh = L.shift) => { c.fillStyle = col; c.beginPath(); p.forEach((q, i) => i ? c.lineTo(q[0] + sh, q[1] + sh * .6) : c.moveTo(q[0] + sh, q[1] + sh * .6)); c.closePath(); c.fill() }
     const ink = (p, seed, w = L.w, closed = false, col = L.line) => { // a pressed brush line, or a few pencil passes
-      if (!w) return; c.strokeStyle = col; c.lineCap = 'round'
+      if (!w) return
       const q = closed ? p.concat([p[0], p[1]]) : p
-      for (let k = 0; k < Math.max(1, L.passes); k++) for (let i = 1; i < q.length; i++) {
-        const a = wob(q[i - 1], i - 1, seed + k * 13), b = wob(q[i], i, seed + k * 13), end = closed ? 1 : Math.min(1, Math.min(i, q.length - i) / (q.length * .22) + .35)
-        c.lineWidth = Math.max(.8, w * end * (L.passes === 1 ? 1 + .38 * noise(i * .09, seed + 3) : .8 + .5 * noise(i * .3, seed + k)))
-        c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.stroke()
-      }
+      for (let k = 0; k < Math.max(1, L.passes); k++)
+        ribbon(c, q.map((a, i) => wob(a, i, seed + k * 13)), i => { const end = closed ? 1 : Math.min(1, Math.min(i, q.length - i) / (q.length * .22) + .35)
+          return Math.max(.8, w * end * (L.passes === 1 ? 1 + .38 * noise(i * .09, seed + 3) : .8 + .5 * noise(i * .3, seed + k))) }, col)
     }
     const shape = (pts, col, seed, o = {}) => { const q = smooth(pts, true, o.k || 5); fill(q, col, o.shift ?? L.shift); if (o.line !== false) ink(q, seed, o.w ?? L.w, true); return q }
     const oval = (x, y, rx, ry, r = 0) => Array.from({ length: 10 }, (_, i) => { const a = i / 10 * 2 * PI, X = Math.cos(a) * rx, Y = Math.sin(a) * ry; return [x + X * Math.cos(r) - Y * Math.sin(r), y + X * Math.sin(r) + Y * Math.cos(r)] })
@@ -190,7 +199,7 @@ class Bunny {
       }
       shape(oval(p[0], p[1], 19, 15, d * .15), L.w ? L.fur : '#fff', 40 + d, { w: L.w * .85 }) }
     // ice bag
-    if (mood === 'verySick') { const p = s.prop.v, q = this.D(-6, -252), w = Math.sin(this.t * 1.5) * 1.5 + s.lean.vel * 5, y = q[1] - (1 - p) * 160
+    if (mood === 'verySick' && !this.loaded) { const p = s.prop.v, q = this.D(-6, -252), w = Math.sin(this.t * 1.5) * 1.5 + s.lean.vel * 5, y = q[1] - (1 - p) * 160
       shape([[q[0] - 52, y + 6], [q[0] - 40, y - 20], [q[0] - 14 + w, y - 34], [q[0] + 16 + w, y - 33], [q[0] + 44, y - 18], [q[0] + 54, y + 8], [q[0] + 10, y + 17]], L.ice, 60)
       shape(oval(q[0] + w * 1.6, y - 40, 15, 9), L.w ? L.fur : '#DDF0F6', 61, { w: L.w * .8 }) }
     for (const b of this.bits) { const a = 1 - b.t / b.life; c.globalAlpha = Math.min(1, a * 1.6)
@@ -262,5 +271,5 @@ const ACTIONS = {
   dream(b, t, at) { for (const q of [0, .22, .44]) if (at(q)) { b.s.foot.to = .5 } else if (at(q + .11)) b.s.foot.to = 0; if (at(.3)) b.ears[1].w[3] += 16; return t < 1.2 },
 }
 const IDLES = { healthy: ['look', 'earFlick', 'groom', 'hop', 'binky', 'thump', 'wave'], tired: ['yawn', 'nod', 'nod', 'earFlick'], sick: ['sneeze', 'shiver', 'look'], verySick: ['sigh', 'peek'], sleeping: ['dream', 'stir'] }
-Object.assign(root, { Bunny, BUNNY_LOOKS: LOOKS, BUNNY_MOODS: MOODS, BUNNY_ACTIONS: ACTIONS })
+Object.assign(root, { BUNNY_TOOLS: { clamp, mix, noise, smooth, ribbon }, Bunny, BUNNY_LOOKS: LOOKS, BUNNY_MOODS: MOODS, BUNNY_ACTIONS: ACTIONS })
 })(typeof window === 'undefined' ? globalThis : window)

@@ -1,0 +1,56 @@
+// node windows/test/test.js
+'use strict'
+require('../../bunny/bunny.js'); require('../app/pile.js')
+const R = require('../app/rules.js'), { GiB, MiB } = R, golden = require('../../Tests/DiagnosisTests/golden.json')
+let tests = 0, failed = 0
+const test = (name, f) => { tests++; try { f(); console.log('ok  ' + name) } catch (e) { failed++; console.log('FAILED  ' + name + '\n      ' + e.message) } }
+const is = (a, b, why = '') => { if (JSON.stringify(a) !== JSON.stringify(b)) throw Error(`${why} got ${JSON.stringify(a)}, wanted ${JSON.stringify(b)}`) }
+const yes = (v, why) => { if (!v) throw Error(why) }
+const change = f => { const m = R.example('healthy'); f(m); return R.diagnose(m) }
+const all = d => [d.lead, ...d.others].filter(Boolean), cause = (d, c) => all(d).find(f => f.cause === c)
+const app = o => ({ id: 'a', name: 'A', kind: 'app', coresUsed: 0, memoryBytes: 0, pageProcesses: 0, ...o })
+
+test('a quiet PC is healthy', () => { const d = change(() => {}); is(d.verdict, 'healthy'); is(d.lead, null); is(d.mood, 'healthy') })
+test('memory in use alone is not a problem', () => { const d = change(m => { m.memory.availableBytes = 1.2 * GiB }); is(d.verdict, 'healthy') })
+test('reading big files with memory to spare is not a problem', () => { const d = change(m => { m.memory.trafficBytesPerSecond = 300 * MiB }); is(d.verdict, 'healthy') })
+test('full memory with heavy traffic is sure, and leads', () => { const d = R.diagnose(R.example('memory')); is(d.lead.cause, 'memoryFull'); is(d.lead.confidence, 'sure'); is(d.mood, 'verySick'); is(d.lead.fix, { ...d.lead.fix, action: 'close', id: 'example.browser' }) })
+test('little memory left without traffic is only a maybe', () => { const d = change(m => { m.memory.availableBytes = 0.7 * GiB; m.memory.trafficBytesPerSecond = 0 }); is(d.lead.confidence, 'maybe'); is(d.lead.title, 'Memory may be running short'); is(d.mood, 'tired') })
+test('a hidden program is named instead of the wrong app', () => { const d = change(m => { m.memory.availableBytes = 0.2 * GiB; m.apps.push(app({ id: null, name: 'worker', kind: 'tool', memoryBytes: 4 * GiB })) }); yes(d.lead.evidence.join().includes('worker'), 'not named'); is(d.lead.fix.action, 'taskManager') })
+test('one busy app is found', () => { const d = R.diagnose(R.example('busy')); is(d.lead.cause, 'busyApp'); is(d.pile[0].isBusy, true); is(d.pile[0].amount, '64% of processor') })
+test('one busy core on a big processor is only a note', () => { const d = change(m => { m.apps = [app({ coresUsed: 1 })] }); is(d.verdict, 'healthy'); is(d.others[0].weight, 25) })
+test('a busy processor with no single app', () => { const d = change(m => { m.cpu.busy = 0.95; m.apps = Array.from({ length: 12 }, (_, i) => app({ id: 'a' + i, coresUsed: 0.6 })) }); is(d.lead.cause, 'busyOverall') })
+test('virus checks, updates and indexing are explained once and never blamed on an app', () => {
+  for (const kind of ['scanning', 'updating', 'indexing']) { const d = change(m => { m.cpu.busy = 0.9; m.apps = [app({ id: null, kind, name: 'x', coresUsed: 6 })] }); is(d.lead.cause, kind); is(all(d).length, 1); is(d.lead.fix.action, 'advice'); is(d.pile, []) } })
+test('nobody is told to switch protection off', () => { const d = change(m => { m.apps = [app({ id: null, kind: 'scanning', coresUsed: 6 })] }); yes(!/turn|switch|disable/i.test(JSON.stringify(d.lead)), 'it says so') })
+test('disk limits', () => { is(change(m => { m.disk.freeBytes = GiB }).lead.weight, 85); is(change(m => { m.disk.freeBytes = 4 * GiB }).lead.weight, 68); is(change(m => { m.disk.freeBytes = 12 * GiB }).lead.weight, 45); is(cause(change(m => { m.disk = { totalBytes: 64 * GiB, freeBytes: 12 * GiB } }), 'diskFull'), undefined) })
+test('a small PC is only mentioned when memory is the trouble', () => { yes(cause(R.diagnose(R.example('memory')), 'smallMemory'), 'missing'); is(cause(change(() => {}), 'smallMemory'), undefined) })
+test('small notes never lead', () => { const d = change(m => { m.uptimeDays = 90; m.startupApps = 40 }); is(d.verdict, 'healthy'); is(d.others.length, 2) })
+test('missing readings are never called fine', () => { const d = R.diagnose({}); is(d.verdict, 'unsure'); is(d.checkedAndFine, []); is(d.pile, []); for (const x of ['Memory', 'Processor', 'Open apps', 'Disk space', 'Heat', 'Power mode', 'Last restart', 'Startup apps']) yes(d.couldNotCheck.includes(x), x) })
+test('no processor reading means not sure', () => is(change(m => { m.cpu = null }).verdict, 'unsure'))
+test('heat is always listed as not checked', () => yes(change(() => {}).couldNotCheck.includes('Heat'), 'missing'))
+test('the pile holds five at most, biggest first, without parts of Windows', () => {
+  const d = change(m => { m.apps = [app({ id: null, kind: 'system', memoryBytes: 3 * GiB }), ...Array.from({ length: 9 }, (_, i) => app({ id: 'a' + i, memoryBytes: (0.3 + i * 0.1) * GiB }))]; m.disk.freeBytes = GiB })
+  is(d.pile.length, 5); is(d.pile[0].id, 'disk'); is(d.pile[1].id, 'a8'); yes(d.pile.slice(2).every((p, i) => p.share <= d.pile[i + 1].share), 'order') })
+test('only things with an id can be closed, and nothing is ever forced', () => { for (const e of R.EXAMPLES) for (const f of all(R.diagnose(R.example(e))).map(f => f.fix)) { yes(['close', 'storage', 'battery', 'startup', 'taskManager', 'advice'].includes(f.action), f.action); if (f.action === 'close') yes(f.id && f.explanation.includes('asks'), 'explain'); if (f.action !== 'advice') yes(f.explanation, 'no explanation') } })
+test('closing the example browser really helps the example', () => { const d = R.diagnose(R.example('memory', ['example.browser'])); is(d.verdict, 'healthy') })
+test('same readings, same answer', () => is(R.diagnose(R.example('memory')), R.diagnose(R.example('memory'))))
+
+test('with nothing on its head it moves exactly like the original bunny', () => {
+  const shots = new Map(); golden.poses.forEach(p => { const k = p.action + '|' + p.mood; shots.set(k, [...(shots.get(k) || []), p]) })
+  let worst = 0
+  for (const list of shots.values()) {
+    const { action, mood } = list[0], b = new LoadedBunny({ mood, rand: () => 0.6 }), pile = new Pile(); b.nextIdle = b.blinkAt = 99
+    if (action === 'pull') b.pull(90, -130); else if (action) b.play(action)
+    for (let i = 1; i <= 60; i++) { b.step(1 / 60); pile.step(1 / 60, b); if (action === 'pull' && i === 30) b.letGo()
+      const p = list.find(q => Math.abs(q.t - i / 60) < 1e-6); if (!p) continue
+      for (const k in p.springs) worst = Math.max(worst, Math.abs(b.s[k].v - p.springs[k])); p.earL.forEach((a, j) => { worst = Math.max(worst, Math.abs(b.ears[0].a[j] - a)) }) }
+  }
+  yes(worst < 1e-3, 'furthest ' + worst) })
+const settle = (d, seconds = 6) => { const b = new LoadedBunny({ mood: d.mood, rand: () => 0.6 }), p = new Pile(); p.drop(d.pile.map(l => ({ ...l, half: Pile.sizeOf(l, false) })), 0.3); for (let i = 0; i < seconds * 60; i++) { b.stayStill(); b.step(1 / 60); p.step(1 / 60, b) } return [b, p] }
+test('the tower stands, in order, and squashes the bunny', () => { const [b, p] = settle(R.diagnose(R.example('memory'))); is(p.items.length, 5); yes(p.items.every(i => i.landed), 'landed'); yes(p.items.every((i, n) => !n || i.y < p.items[n - 1].y), 'order'); yes(p.speed < 14, 'speed ' + p.speed); yes(b.sink > 0.5, 'sink ' + b.sink); is(b.picturesPerSecond, 10) })
+test('a small tug puts it back, a real pull asks first', () => { const [b, p] = settle(R.diagnose(R.example('memory'))), id = p.items[0].id; p.hold(id, 60, -300); is(p.release(id), false); p.hold(id, 330, -400); is(p.release(id), true); is(p.get(id).phase, 'aside'); p.putBack(id); for (let i = 0; i < 240; i++) { b.step(1 / 60); p.step(1 / 60, b) } is(p.items.length, 5); yes(p.get(id).landed, 'landed') })
+test('without its load it springs back up', () => { const [b, p] = settle(R.diagnose(R.example('memory'))); p.items.map(i => i.id).forEach(id => p.remove(id)); for (let i = 0; i < 240; i++) { b.step(1 / 60); p.step(1 / 60, b) } is(p.items.length, 0); yes(Math.abs(b.sink) < 0.01, 'sink') })
+test('a long, rough minute never breaks it', () => { const [b, p] = settle(R.diagnose(R.example('memory'))); for (let i = 0; i < 3600; i++) { if (i % 90 === 0) b.pull(190, -190); if (i % 90 === 30) b.letGo(); if (i % 200 === 0) b.poke(); b.step(1 / 60); p.step(1 / 60, b); for (const q of p.items) yes([q.x, q.y, q.angle].every(isFinite) && Math.abs(q.x) < 480, 'at ' + q.x) } })
+
+console.log(`${tests} tests, ${failed} failed`)
+process.exit(failed ? 1 : 0)

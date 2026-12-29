@@ -1,59 +1,60 @@
-# Plan for Windows
+# The Windows version
 
-Nothing here is built yet. These are notes for whoever builds it, and every Windows detail below should be checked on a real PC before relying on it.
+The same idea as on the Mac: one button, one plain answer, the bunny under the apps that use most, and one safe thing to try.
 
-## Goal
+## What it can and can't do
 
-The same app as on the Mac: one button, one plain answer, the bunny under the apps that use most, and one safe thing to try. Windows 11 first.
+- It never force quits, deletes a file or changes a setting. It can ask an app to close, the same as pressing its X, or open a Settings page or Task Manager. It asks you first.
+- An app can say no, or ask you to save. Then it goes back on the bunny.
+- "Nothing is wrong right now" and "I'm not sure" are real answers. A reading that failed is never treated as fine.
+- It makes no network requests of its own and needs no administrator rights. Its window is drawn by Microsoft's WebView2, which comes with Windows 11 and keeps its working files in `%LOCALAPPDATA%\LapDoc`. To remove LapDoc, delete that folder and the app's folder.
 
-## Rules that must not change
+## Build and test
 
-- Never force quit, delete a file or change a setting. Always ask first and say what will happen.
-- "Nothing is wrong" and "I'm not sure" are real answers. A reading that failed is never treated as fine.
-- Fully offline. No accounts, no tracking. Never ask for administrator rights.
-- Plain, short sentences. No scare numbers.
-- LapDoc must be light. Stop drawing when the window is hidden, minimised or behind another app.
+```powershell
+powershell -ExecutionPolicy Bypass -File windows\build.ps1
+windows\build\LapDoc\LapDoc.exe
+```
 
-## Suggested shape
+The first build downloads Microsoft's WebView2 package (about 10 MB) and checks that it is the expected file. The compiler is the one that comes with Windows.
 
-- Put it in `windows/`. Leave the Mac app alone.
-- The window: a web view (WebView2 comes with Windows 11) showing `bunny/bunny.js` on a canvas.
-- The part that reads the PC and closes apps: a small native program. [Wails](https://wails.io) (Go) looks like a good fit: a small download, light tools, and it also runs on Linux. Try the smallest possible window first, and choose something else if it fights back.
-- Keep the rules apart from the readings, as `Sources/Diagnosis` does, so they can be tested with made-up numbers.
-- Let the page ask only for named actions, such as "check" or "ask this app to close". Never let it run commands.
+The rules and the pile have tests that need [Node](https://nodejs.org): `node windows/test/test.js`.
 
-## Readings
+- `LapDoc.exe --example memory` (or `healthy`, `disk`, `busy`, `unsure`) uses made-up readings.
+- `LapDoc.exe --readings file.json` writes one set of real readings and stops. It lists the programs you have running, so look through it before sharing it.
+- `windows/test/dummy` is a small app that holds memory and refuses to close the first time, for testing that part without risking real work.
 
-| Check | Where to look | Watch out for |
+## How it is built
+
+- `windows/app`: the page. `rules.js` turns readings into an answer, `pile.js` is the physics, `draw.js` the drawing, `main.js` the rest. The bunny is `bunny/bunny.js`.
+- `windows/src`: a small C# program that owns the window, reads the PC and asks apps to close. The page can only ask it for a few named things, and can only close an app that was in the last check.
+
+## Where the numbers come from
+
+| Check | Source | Good to know |
 |---|---|---|
-| Memory full | `GlobalMemoryStatusEx`, `GetPerformanceInfo` | High use alone is normal. Look for little memory left *and* heavy traffic to the disk. |
-| Traffic to the disk | the counter `\Memory\Pages Input/sec` | It also counts ordinary file reading. Add counters by their English names, because names are translated. |
-| Processor | `GetSystemTimes`, `GetProcessTimes` | Take two looks a few seconds apart. Group an app's processes together. |
-| Memory of each app | private working set, as Task Manager shows it | The plain working set counts shared memory more than once. |
+| Memory full | `GlobalMemoryStatusEx`, and Windows' own low memory signal | High use alone is normal. It looks for little memory left *and* heavy traffic to the disk. |
+| Traffic to the disk | the counter `\Memory\Pages/sec` | It also counts ordinary file reading, so it is only used when memory is short. |
+| Processor | `GetSystemTimes`, and the time used by each process | An app and its helpers are counted together. |
+| Memory of each app | private working set | The same figure as in Task Manager. |
 | Disk almost full | `GetDiskFreeSpaceEx` | |
 | Battery saver | `GetSystemPowerStatus` | |
 | Long time since restart | `GetTickCount64` | With Fast Startup, shutting down may not reset it. Restarting does. |
-| Startup apps | the `Run` registry keys and the Startup folders | Leave out the ones switched off in Settings. |
-| Windows busy with itself | search indexing, Defender, Windows Update | Suggest waiting. Never suggest turning protection off. |
-| Hot and slowed down | no dependable reading without administrator rights | Say it could not be checked. |
+| Startup apps | the `Run` registry keys and Startup folders | Leaves out the ones switched off. Misses Store apps. |
+| Windows busy with itself | search indexing, Defender, Windows Update | It suggests waiting, never turning protection off. |
+| Hot and slowed down | | Not checked: there is no dependable reading without administrator rights. |
 
-The limits in `Sources/Diagnosis/Diagnoser.swift` were chosen for macOS. Use the same ideas, but choose the numbers again from readings on real PCs.
+The limits are judgement calls. They are all in `windows/app/rules.js`.
 
-## Asking an app to close
+## What it costs to run
 
-- Send `WM_CLOSE` to the app's own visible windows. That is the same as pressing its X, so it can still ask to save.
-- Never use `TerminateProcess` or `taskkill /F`.
-- Some apps hide in the corner instead of closing. Check whether it really closed, and say so honestly if it did not.
-- Never offer to close Explorer, parts of Windows, or LapDoc and its own web view.
-- Apps running as administrator will not accept the request. Say so.
-- After an app closes, measure again. Do not assume it helped.
+Measured on an Intel Core i7-8665U laptop from 2019 that was fully busy with other work, as a share of one of its eight logical processors:
 
-## Order
+| | Share of one processor |
+|---|---|
+| Bunny asleep, waiting | about 20% |
+| Very sick, five things on its head | about 40% |
+| Dragging, or jumping again and again | up to 90% |
+| Another app in front, or minimised | about 0 to 1% |
 
-1. An empty window with the bunny in it.
-2. The readings, printed as text, compared with Task Manager.
-3. The rules, with tests that use made-up numbers.
-4. The check, the answer and the apps falling on the bunny.
-5. Dragging an app off to close it. Test it with a small dummy app that refuses the first time and agrees the second. Do not test on real work.
-6. Measure LapDoc's own processor and memory use, counting its web view.
-7. A download, with an honest note about the warning Windows may show for unsigned apps.
+It uses about 160 to 300 MB of memory, nearly all of it for WebView2.

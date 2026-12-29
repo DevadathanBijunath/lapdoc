@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:">
+<title>LapDoc</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+<body data-scene="night">
+<div id="sky" aria-hidden="true"><canvas id="stars"></canvas><svg id="hill" viewBox="0 0 100 100" preserveAspectRatio="none"><path d="M0 80C30 74.5 62 87 100 86V100H0Z"/></svg></div>
+<canvas id="stage" role="img" aria-label="A bunny"></canvas>
+<main id="words"></main>
+<dialog id="ask"><h2></h2><p></p><div class="row"><button class="quiet" value="no">Not now</button><button class="main" value="yes"></button></div></dialog>
+<dialog id="share"><canvas id="card" width="1200" height="675"></canvas><div class="row"><label><input type="checkbox" checked> Show which apps are open</label><button class="quiet" value="no">Cancel</button><button class="main" value="save">Save…</button></div></dialog>
+<script src="bunny.js"></script><script src="pile.js"></script><script src="rules.js"></script><script src="draw.js"></script><script src="main.js"></script>
+</body>
+</html>
