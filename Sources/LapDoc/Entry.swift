@@ -20,7 +20,11 @@ import SystemReader
             Task { @MainActor in exit(Film.save(to: URL(fileURLWithPath: args[i + 1])) ? 0 : 1) }
             RunLoop.main.run()
         }
-        guard args.contains("--print") || args.contains("--json") || args.contains("--card") else { return LapDocApp.main() }
+        guard args.contains("--print") || args.contains("--json") || args.contains("--card") else {
+            // Otherwise macOS remembers that the window was closed, and opening LapDoc the next time shows nothing.
+            UserDefaults.standard.set(true, forKey: "ApplePersistenceIgnoreState")
+            return LapDocApp.main()
+        }
         Task.detached {
             let m: Measurements
             if let example = Example.named(in: args) { m = example.readings } else { m = await SystemReader.measure() }

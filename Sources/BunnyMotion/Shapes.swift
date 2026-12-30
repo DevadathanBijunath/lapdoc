@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 
 public typealias Point = SIMD2<Double>
@@ -85,5 +86,42 @@ public final class Pencil {
             left.append(start - first * r0)
             return left
         }
+    }
+}
+
+/// How fast something was moving when it was let go.
+public struct Toss {
+    private var trail: [(at: Point, time: Double)] = []
+    public init() {}
+    public mutating func add(_ p: Point, at time: Double) { trail.append((p, time)); if trail.count > 6 { trail.removeFirst() } }
+    /// Units a second. Zero when it was held still before letting go.
+    public func speed(at time: Double) -> Point {
+        guard let a = trail.first, let z = trail.last, time - z.time < 0.1 else { return .zero }
+        return (z.at - a.at) / max(0.016, z.time - a.time)
+    }
+}
+
+/// Where the desktop bunny stands: on the bottom of a screen, above the Dock.
+public enum Perch {
+    public struct Screen: Equatable, Sendable {
+        public var id: UInt32, frame: CGRect, free: CGRect
+        /// `free` is the part the menu bar and the Dock leave.
+        public init(id: UInt32, frame: CGRect, free: CGRect) { self.id = id; self.frame = frame; self.free = free }
+    }
+    /// Half the room it needs at each side, in points.
+    public static let half = 84.0
+    private static func span(_ s: Screen) -> (from: Double, length: Double) {
+        let from = s.free.minX + half, to = s.free.maxX - half
+        return to > from ? (from, to - from) : (s.free.midX, 0)
+    }
+    /// `along` is 0 at the left end and 1 at the right. Without its own screen it stands on the first one, and goes back when that screen returns.
+    public static func stand(on id: UInt32?, along: Double, screens: [Screen]) -> (screen: Screen, foot: CGPoint)? {
+        guard let s = screens.first(where: { $0.id == id }) ?? screens.first else { return nil }
+        let (from, length) = span(s)
+        return (s, CGPoint(x: from + length * min(1, max(0, along.isFinite ? along : 0.8)), y: s.free.minY))
+    }
+    public static func along(_ x: Double, on s: Screen) -> Double {
+        let (from, length) = span(s)
+        return length > 0 ? min(1, max(0, (x - from) / length)) : 0.5
     }
 }

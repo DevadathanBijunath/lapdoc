@@ -59,7 +59,7 @@ struct SceneryView: View {
                         fill(c, pencil.strokes(smooth([p - d, p, p + d], closed: false, 4), seed: 90 + i, width: 2.2, frame: 0), .white.opacity(0.75))
                     }
                 }
-                let m = Point(s.width * 0.86, s.height * 0.2), moon = smooth(oval(m, 34, 34), closed: true)
+                let m = Point(s.width * 0.86, s.height * 0.105), moon = smooth(oval(m, 34, 34), closed: true)
                 var out = c
                 var bite = Path(CGRect(origin: .zero, size: s)); bite.addEllipse(in: CGRect(x: m.x - 50, y: m.y - 42, width: 62, height: 62))
                 out.clip(to: bite, style: FillStyle(eoFill: true))

@@ -44,6 +44,8 @@ public final class Bunny {
 
     /// No movements of its own and no wobbling lines, for people who turn on Reduce Motion.
     public var calm: Bool
+    /// Comes to rest: no blinks or movements of its own until something happens.
+    public var isQuiet = false
     /// When set, this is the only thing it does by itself.
     public var onlyIdle: Move?
     /// Where it looks, -1...1 each way.
@@ -72,11 +74,15 @@ public final class Bunny {
     public var leanSpeed: Double { vel[Part.lean.rawValue] }
     public var action: Move? { doing?.move }
     public var isHeld: Bool { held != nil }
+    /// Crouched with its breath held, until `kick` or `relax`.
+    public private(set) var isBraced = false
+    /// Which way it kicks: 1 is right, -1 is left.
+    public private(set) var side = 1.0
     /// The hand-drawn wobble changes 7 times a second.
     public var wobbleFrame: Int { calm ? 0 : Int(t * 7) }
     /// How many pictures a second the current movement needs to look smooth.
     public var picturesPerSecond: Double {
-        if held != nil || air || [.binky, .hop, .boop].contains(action) || fastest > 160 { return 60 }
+        if held != nil || air || [.binky, .hop, .boop, .kick].contains(action) || fastest > 160 { return 60 }
         return doing != nil || blink > 0 || !bits.isEmpty || fastest > 6 ? 30 : 10       // 10 is plenty for breathing
     }
     /// Speed of the fastest part, in drawing units a second.
@@ -108,23 +114,35 @@ public final class Bunny {
     public func setMood(_ m: Mood, now: Bool = false, joy: Bool = true) {
         guard m != mood else { return }
         let worse = Self.rest(m).melt > Self.rest(mood).melt
-        mood = m; doing = nil; rest(); nextIdle = t + 1.6; bubble = 0; aim(.prop, 1)
+        mood = m; doing = nil; isBraced = false; rest(); nextIdle = t + 1.6; bubble = 0; aim(.prop, 1)
         if now { snap(); return }
         value[Part.prop.rawValue] = 0
         kick(.sy, worse ? -2.6 : 3)
         if m == .healthy, joy, !calm { play(.binky) }
     }
-    public func play(_ m: Move) { rest(); doing = Doing(move: m) }
+    public func play(_ m: Move) { isBraced = false; rest(); doing = Doing(move: m) }
     /// A tap.
     public func poke() { play(mood == .sleeping ? .stir : mood == .verySick ? .peek : .boop) }
+    /// Gets low and waits. It only kicks once told that the app has really closed.
+    public func brace(side: Double) {
+        self.side = side < 0 ? -1 : 1
+        doing = nil; held = nil; rest(); isBraced = true
+        aim(.lid, 0); aim(.sy, calm ? 0.88 : 0.6); aim(.melt, min(Self.rest(mood).melt, 0.2)); aim(.squint, 0.9)
+        if !calm { aim(.lean, -0.3 * self.side); aim(.earL, 1.4); aim(.earR, 1.4) }
+    }
+    /// Nothing to kick after all.
+    public func relax() { guard isBraced else { return }; isBraced = false; rest(); nextIdle = t + 2 }
+    public func kick(side: Double) { self.side = side < 0 ? -1 : 1; play(.kick) }
+    /// One small movement of its own, now.
+    public func fidget() { isQuiet = false; if doing == nil, held == nil, !isBraced { nextIdle = t; blinkAt = t + 1 + rand() * 3 } }
     /// Nothing to look at any more.
-    public func lookAhead() { if doing == nil, held == nil { aim(.lookX, 0); aim(.lookY, 0) } }
+    public func lookAhead() { if doing == nil, held == nil, !isBraced { aim(.lookX, 0); aim(.lookY, 0) } }
     /// For a picture: no idle movement or blink for the next few seconds.
     public func stayStill() { nextIdle = t + 5; blinkAt = t + 5 }
     /// Something landed on its head at this speed.
     func thud(_ speed: Double) { sinkV += speed * 0.0075; if speed > 300 { blink = 1 } }
     /// Grab the top of the bunny and pull, in drawing units.
-    public func pull(_ d: Point) { held = Point(clamp(d.x, -190, 190), clamp(d.y, -190, 120)); doing = nil }
+    public func pull(_ d: Point) { held = Point(clamp(d.x, -190, 190), clamp(d.y, -190, 120)); doing = nil; isBraced = false }
     public func letGo() {
         guard let p = held else { return }
         held = nil; rest()
@@ -155,11 +173,11 @@ public final class Bunny {
             let now = d.t + dt
             doing!.t = now
             if !perform(d.move, was: d.t, now) { doing = nil; rest(); nextIdle = t + 1.4 + rand() * 2.6 }
-        } else if !calm, t > nextIdle {
+        } else if !calm, !isQuiet, !isBraced, t > nextIdle {
             let list = weight > 0 ? mood.idles.filter { $0 != .binky && $0 != .groom && $0 != .wave } : mood.idles     // hands full
             play(onlyIdle ?? list[min(Int(rand() * Double(list.count)), list.count - 1)])
         }
-        if held == nil, doing == nil, let gaze { aim(.lookX, gaze.x); aim(.lookY, gaze.y) }
+        if held == nil, doing == nil, !isBraced, let gaze { aim(.lookX, gaze.x); aim(.lookY, gaze.y) }
         for k in value.indices {
             let (stiff, damp) = Self.springs[k]
             vel[k] += (stiff * (to[k] - value[k]) - damp * vel[k]) * dt
@@ -174,8 +192,8 @@ public final class Bunny {
         }
         for e in ears.indices { swing(&ears[e], dt) }
         blink = max(0, blink - dt * 7.5)
-        if t > blinkAt { blink = 1; blinkAt = t + (rand() < 0.2 ? 0.28 : 1.8 + rand() * 3.4) }
-        if mood == .sleeping, doing == nil, held == nil {
+        if t > blinkAt, !isQuiet { blink = 1; blinkAt = t + (rand() < 0.2 ? 0.28 : 1.8 + rand() * 3.4) }
+        if mood == .sleeping, doing == nil, held == nil, !isBraced {
             let p = t.truncatingRemainder(dividingBy: 4.6) / 4.6
             bubble = p < 0.8 ? 0.25 + 0.75 * abs(sin(t * 1.35)) * (0.4 + p) : max(0, bubble - dt * 9)
         } else { bubble = 0 }

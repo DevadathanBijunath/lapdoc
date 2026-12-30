@@ -42,8 +42,7 @@ public struct Watcher: Sendable {
 
     /// True when the answer is clear and useful enough to interrupt someone.
     public mutating func shouldTell(_ d: Diagnosis, at now: Double) -> Bool {
-        guard let lead = d.lead, lead.confidence >= .likely, lead.weight >= 58,
-              [.memoryFull, .busyApp, .busyOverall, .browserHeavy, .diskFull, .hot].contains(lead.cause),
+        guard d.isUrgent, let lead = d.lead,
               now - (told[lead.cause] ?? -.infinity) >= Self.sameAgain else { return false }
         told[lead.cause] = now; restUntil = now + Self.restAfterTelling
         return true
@@ -91,8 +90,15 @@ public struct Notice: Equatable, Sendable {
 }
 
 extension Diagnosis {
+    /// Bad enough to interrupt someone. Memory that is only running a little short, or a disk that is only getting full, can wait until they ask.
+    public var isUrgent: Bool {
+        guard let lead, lead.confidence >= .likely, lead.weight >= 70 else { return false }
+        return [.memoryFull, .busyApp, .diskFull, .hot].contains(lead.cause)
+    }
     public static let browsers: Set<String> = ["com.google.Chrome", "com.apple.Safari", "org.mozilla.firefox", "com.microsoft.edgemac",
         "com.brave.Browser", "company.thebrowser.Browser", "com.operasoftware.Opera", "com.vivaldi.Vivaldi", "org.chromium.Chromium"]
+    /// What the bunny says when one page stands out: closing that is kinder than closing the whole browser.
+    public func about(_ page: HeavyPage) -> String? { page.advice.map { "\(answer.headline). \($0)" } }
     /// The browser worth a closer look, if a browser is part of the trouble. Otherwise that check never runs.
     public var browserToInspect: String? {
         guard let lead, [.memoryFull, .busyApp, .browserHeavy].contains(lead.cause), case .quitApp(let id, _) = lead.fix.action, Self.browsers.contains(id) else { return nil }

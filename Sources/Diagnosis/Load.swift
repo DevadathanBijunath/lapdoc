@@ -16,10 +16,10 @@ public struct Load: Codable, Equatable, Identifiable, Sendable {
 }
 
 extension Diagnoser {
-    /// The five biggest things a person could do something about. macOS's own parts are left out.
-    static func pile(_ m: Measurements, disk: Finding?, diskLeads: Bool = false) -> [Load] {
+    /// Everything big enough to matter that a person could do something about, biggest first. macOS's own parts are left out.
+    static func loads(_ m: Measurements) -> [Load] {
         let memory = m.memory?.totalBytes ?? .infinity, cores = Double(max(m.cpu?.cores ?? 8, 1))
-        var out = (m.apps ?? []).filter { $0.kind != .system && $0.kind != .indexing }.compactMap { app -> Load? in
+        return (m.apps ?? []).filter { $0.kind != .system && $0.kind != .indexing }.compactMap { app -> Load? in
             let held = app.memoryBytes / memory, work = app.coresUsed / cores, busy = work >= 0.15 && work > held
             guard held >= 0.03 || busy else { return nil }
             return Load(id: app.bundleID ?? "program:" + app.name, name: app.name, kind: app.bundleID == nil ? .program : .app,
@@ -28,7 +28,10 @@ extension Diagnoser {
                             ?? Fix(.openActivityMonitor, "Look at it in Activity Monitor", "\(app.name) has no window, so I can't ask it to quit. This opens Activity Monitor, where it is listed. Nothing is closed for you."))
         }
         .sorted { ($0.share, $1.id) > ($1.share, $0.id) }
-        out = Array(out.prefix(5))
+    }
+    /// The five biggest.
+    static func pile(_ m: Measurements, disk: Finding?, diskLeads: Bool = false) -> [Load] {
+        var out = Array(loads(m).prefix(5))
         if let disk, let d = m.disk, disk.weight >= Limit.problem {
             let full = Load(id: "disk", name: "Full disk", kind: .disk, share: 1 - d.freeBytes / d.totalBytes,
                                         amount: gb(d.freeBytes) + " free", isBusy: false, fix: disk.fix)

@@ -2,7 +2,7 @@ import Foundation
 
 /// Everything the bunny can do.
 public enum Move: String, CaseIterable, Sendable {
-    case binky, hop, look, earFlick, groom, thump, boop, wave, yawn, nod, sneeze, shiver, peek, sigh, stir, dream
+    case binky, hop, look, earFlick, groom, thump, boop, wave, yawn, nod, sneeze, shiver, peek, sigh, stir, dream, kick
 }
 
 extension Bunny.Mood {
@@ -115,6 +115,13 @@ extension Bunny {
             if at(0.8) { aim(.sy, 0.78); aim(.open, 0.25) }
             if at(1.5) { rest() }
             return t < 2.2
+        case .kick:         // out of the crouch, one foot flying
+            if at(0) {
+                aim(.lid, 0); aim(.melt, 0.05); aim(.sy, 1.35); aim(.lean, 0.45 * side); aim(.rot, -0.42 * side)
+                aim(.open, 1); aim(.foot, 3.2); aim(.earL, 0.2); aim(.earR, 0.2); jump(520)
+            }
+            if at(0.5) { rest(); aim(.lid, min(self[.lid], 0.2)) }
+            return t < 0.9
         case .stir:
             if at(0) { kick(.sy, 1.6); ears[0].w[2] -= 20 }
             if at(0.3) { aim(.lookX, -0.7) }
