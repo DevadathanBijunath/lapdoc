@@ -37,6 +37,9 @@ x=$((X + 203)); y=$((Y + ${GRAB:-440})); xdotool mousemove $x $y; sleep .5; xdot
 for i in $(seq 20); do xdotool mousemove $((x + i * 20)) $((y - i * 8)); sleep .03; done; shot dragging; xdotool mouseup 1; sleep 1.5; shot asking
 xdotool key Tab Return; sleep 4; shot closing; check "dragging it off and saying yes really closes it" bash -c "! kill -0 $app 2>/dev/null"; sleep 9; shot after
 xdotool key ctrl+d; sleep 1; shot details
+# Save the picture through the real dialogs.
+touch "$shots/before"; xdotool key ctrl+s; sleep 1; xdotool key Tab Tab Return; sleep 3; shot saving; xdotool key Return; sleep 2
+saved=$(find "$HOME" "$PWD" -name 'Laptop check.png' -newer "$shots/before" 2>/dev/null | head -1); check "the picture is saved" test -s "$saved"; [ -n "$saved" ] && mv "$saved" "$shots/card.png"
 echo "LapDoc and its helpers, share of one processor at rest:"; top -b -n 2 -d 5 | awk '/^top/{n++} n==2 && /gjs|WebKit/' | tee "$shots/cost.txt"
 check "still running" kill -0 $pid; check "nothing went wrong inside" bash -c "! grep -E 'page:|check:|close:|JS ERROR' $shots/real.log"; end $pid; cat "$shots/real.log"; end $app
 fi

@@ -17,7 +17,11 @@ jobs:
       - uses: actions/checkout@v5
       - run: node windows/test/test.js && node linux/test/test.mjs
       - run: linux/package.sh
-      - run: sudo apt-get update -q && sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=20 install -qy --no-install-recommends ./linux/build/lapdoc_*_all.deb xvfb openbox xdotool imagemagick weston adwaita-icon-theme fonts-cantarell
+      - run: |      # the download server is sometimes very slow, and a second try usually isn't
+          for try in 1 2 3; do
+            sudo timeout 45 apt-get update -q && sudo timeout 90 apt-get install -qy --no-install-recommends ./linux/build/lapdoc_*_all.deb xvfb openbox xdotool imagemagick weston adwaita-icon-theme fonts-cantarell && exit 0
+            sudo dpkg --configure -a
+          done; exit 1
       - run: |
           sudo loginctl enable-linger "$USER"; sleep 2
           export XDG_RUNTIME_DIR=/run/user/$(id -u); export DBUS_SESSION_BUS_ADDRESS=unix:path=$XDG_RUNTIME_DIR/bus
@@ -30,3 +34,26 @@ jobs:
             linux/build/shots
             linux/build/*.deb
             linux/build/*.tar.gz
+  others:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ["fedora:latest", "debian:12"]
+        part: [closing, window]
+    container:
+      image: ${{ matrix.image }}
+      options: --privileged
+    steps:
+      - run: |
+          if command -v dnf; then dnf install -qy git nodejs gjs gtk4 webkitgtk6.0 xorg-x11-server-Xvfb openbox xdotool ImageMagick procps-ng dbus-daemon adwaita-icon-theme bubblewrap
+          else apt-get update -q; apt-get install -qy --no-install-recommends git nodejs gjs gir1.2-gtk-4.0 gir1.2-webkit-6.0 xvfb openbox xdotool imagemagick procps dbus adwaita-icon-theme bubblewrap dpkg-dev; fi
+      - uses: actions/checkout@v5
+      - run: gjs --version; node linux/test/test.mjs | tail -1; dbus-run-session linux/test/on-linux.sh ${{ matrix.part }}
+        shell: bash
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: ${{ matrix.part }}-${{ matrix.image == 'debian:12' && 'debian' || 'fedora' }}
+          path: linux/build/shots
