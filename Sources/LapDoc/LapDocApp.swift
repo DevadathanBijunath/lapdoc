@@ -8,7 +8,7 @@ struct LapDocApp: App {
     @ObservedObject private var watching = Watching.shared
     @ObservedObject private var desk = DesktopBunny.shared
     /// Always there while something of LapDoc runs without its window, so nobody has to wonder. Taking it away turns that off.
-    private var inMenuBar: Binding<Bool> { Binding(get: { watching.isOn || desk.isOn }, set: { if !$0 { watching.toggle.wrappedValue = false; desk.toggle.wrappedValue = false } }) }
+    private var inMenuBar: Binding<Bool> { Binding(get: { watching.isOn || desk.isVisiting }, set: { if !$0 { watching.toggle.wrappedValue = false } }) }
     var body: some Scene {
         Window("LapDoc", id: "main") {
             MainView().environmentObject(model)
@@ -22,8 +22,7 @@ struct LapDocApp: App {
                 Button("Check My Mac") { model.check() }.keyboardShortcut("r")
                 KickMenu(apps: { if case .done(let d) = model.phase { d.pile.filter(\.canBeKicked) } else { [] } }()) { model.picked = $0 }
                 Divider()
-                Toggle("Watch in the Background", isOn: watching.toggle)
-                Toggle("Bunny on the Desktop", isOn: desk.toggle)
+                Toggle("Tell Me When It's Slow", isOn: watching.toggle)
                 Divider()
                 // Only here, and only on a click: never next to a problem, never as a reminder. The browser opens it, not LapDoc.
                 Button("Buy Me a Coffee") { NSWorkspace.shared.open(URL(string: "https://buymeacoffee.com/devadathanb")!) }
@@ -35,8 +34,8 @@ struct LapDocApp: App {
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ n: Notification) { Watching.shared.begin(); DesktopBunny.shared.begin() }
-    /// Closing the window quits, unless it was asked to keep watching or to stay on the desktop.
-    func applicationShouldTerminateAfterLastWindowClosed(_ app: NSApplication) -> Bool { !Watching.shared.isOn && !DesktopBunny.shared.isOn }
+    /// Closing the window quits, unless it was asked to keep watching.
+    func applicationShouldTerminateAfterLastWindowClosed(_ app: NSApplication) -> Bool { !Watching.shared.isOn && !DesktopBunny.shared.isVisiting }
 }
 
 /// The same question as tapping an app, for the keyboard.
@@ -60,18 +59,17 @@ private struct WatchMenu: View {
         if watching.isOn { Text("Watching quietly") }
         Button("Check My Mac", action: check)
         Divider()
-        if desk.isOn {
-            Button(desk.isHidden ? "Show the Bunny" : "Hide the Bunny") { desk.isHidden.toggle() }
+        if desk.isVisiting {
             KickMenu(apps: desk.apps) { desk.ask($0) }
+            Button("Send the Bunny Away") { desk.leave() }
         }
-        Toggle("Bunny on the Desktop", isOn: Binding(get: { desk.isOn }, set: { desk.isOn = $0; endIfDone() }))
-        Toggle("Watch in the Background", isOn: Binding(get: { watching.isOn }, set: { watching.isOn = $0; endIfDone() }))
+        Toggle("Tell Me When It's Slow", isOn: Binding(get: { watching.isOn }, set: { watching.isOn = $0; endIfDone() }))
         Divider()
         Button("Quit LapDoc") { NSApp.terminate(nil) }
     }
-    /// With both off and no window, nothing is left to do.
+    /// Not watching and no window: nothing is left to do.
     private func endIfDone() {
-        if !watching.isOn, !desk.isOn, !NSApp.windows.contains(where: { $0.isVisible && $0.canBecomeMain }) { NSApp.terminate(nil) }
+        if !watching.isOn, !desk.isVisiting, !NSApp.windows.contains(where: { $0.isVisible && $0.canBecomeMain }) { NSApp.terminate(nil) }
     }
 }
 
@@ -87,7 +85,6 @@ struct MainView: View {
     @State private var kicking: Load?
     @State private var showCard = false
     @ObservedObject private var watching = Watching.shared
-    @ObservedObject private var desk = DesktopBunny.shared
     @Environment(\.openWindow) private var openWindow
     @StateObject private var keeper = BunnyKeeper(mood: .sleeping)
     @State private var tried = false
@@ -208,8 +205,7 @@ struct MainView: View {
                 Button("Check My Mac") { model.check() }.buttonStyle(MainButton(night: true)).keyboardShortcut(.defaultAction).padding(.top, 6)
                 Text("Nothing is changed, and nothing leaves this Mac.").font(.system(size: 12)).opacity(0.75)
                 VStack(alignment: .leading, spacing: 14) {
-                    option("Tell me when it's slow", watching.isOn ? "I'll keep a light watch, even with this window closed. Open LapDoc again to turn it off." : "Keeps a light watch in the background. Off unless you turn it on.", watching.toggle)
-                    option("Put the bunny on my desktop", desk.isOn ? "It's at the bottom of your screen. The hare in the menu bar hides it." : "It carries your biggest apps, and kicks one out if you say so.", desk.toggle)
+                    option("Tell me when it's slow", watching.isOn ? "The bunny stays out of your way, and pops up only if something is really slowing your Mac." : "The bunny pops up on your screen, but only when it's urgent. Off unless you turn it on.", watching.toggle)
                 }
                 .padding(.top, 14)
             }

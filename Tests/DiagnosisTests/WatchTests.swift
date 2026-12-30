@@ -38,7 +38,21 @@ enum WatchTests {
         expect(!w.shouldTell(full { $0.memory = .init(totalBytes: 16 * GiB) }, at: 0))                                     // healthy
         expect(!w.shouldTell(full { $0.memory = .init(totalBytes: 16 * GiB, swapBytesPerSecond: 6e6) }, at: 0))            // only maybe
         expect(!w.shouldTell(full { $0.memory = nil; $0.cpu = nil }, at: 0))                                               // couldn't tell
-        expect(w.shouldTell(full { $0.memory = .init(totalBytes: 16 * GiB); $0.disk?.freeBytes = 2e9 }, at: 0))
+        expect(w.shouldTell(full { $0.memory = .init(totalBytes: 16 * GiB); $0.disk?.freeBytes = 1e9 }, at: 0))
+    }
+    static func theBunnyComesOnlyWhenItIsUrgent() {
+        func visit(_ c: @escaping (inout Measurements) -> Void = { _ in }) -> Bool {
+            var m = Measurements(memory: .init(totalBytes: 8 * GiB, pressure: .warning, swapBytesPerSecond: 60e6), cpu: .init(cores: 8, busy: 0.3),
+                                 apps: [.init(name: "Photos", bundleID: "p", memoryBytes: 3 * GiB)], disk: .init(totalBytes: 500e9, freeBytes: 200e9), heat: .normal)
+            c(&m); return DesktopPile(m).isWorthAVisit
+        }
+        expect(visit())
+        expect(!visit { $0.memory = .init(totalBytes: 8 * GiB) })                                              // big, but coping
+        expect(!visit { $0.memory = .init(totalBytes: 8 * GiB, pressure: .warning, swapBytesPerSecond: 0) })   // a little short can wait
+        expect(!visit { $0.memory = .init(totalBytes: 16 * GiB); $0.disk?.freeBytes = 1e9 })                   // urgent, but nothing to kick
+        expect(!visit { $0.apps?.append(.init(name: "node", kind: .tool, memoryBytes: 5 * GiB)) })             // the culprit is not an app
+        expect(!visit { $0.memory = nil; $0.cpu = nil })
+        expect(visit { $0.memory = .init(totalBytes: 16 * GiB); $0.cpu?.busy = 0.8; $0.apps?[0].coresUsed = 5 })
     }
     static func onlyABrowserInTroubleIsInspected() {
         expect(full().browserToInspect == "com.google.Chrome")
@@ -78,7 +92,7 @@ enum WatchTests {
     static let all: [(String, () -> Void)] = [
         ("a short burst is ignored", aShortBurstIsIgnored), ("unreadable is not slow", unreadableIsNotSlow),
         ("lasting trouble gets one look, then a rest", lastingTroubleGetsOneLookThenARest), ("it stays quiet after telling", itStaysQuietAfterTelling),
-        ("it only interrupts for a clear problem", itOnlyInterruptsForAClearProblem), ("only a browser in trouble is inspected", onlyABrowserInTroubleIsInspected),
+        ("it only interrupts for a clear problem", itOnlyInterruptsForAClearProblem), ("the bunny comes only when it is urgent", theBunnyComesOnlyWhenItIsUrgent), ("only a browser in trouble is inspected", onlyABrowserInTroubleIsInspected),
         ("the card names a heavy page only when one stands out", theCardNamesAHeavyPageOnlyWhenOneStandsOut), ("the card says how long", theCardSaysHowLong), ("a burst is told from long work", aBurstIsToldFromLongWork), ("page processes are recognised", pageProcessesAreRecognised),
     ]
 }

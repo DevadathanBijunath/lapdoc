@@ -14,7 +14,7 @@ For Mac and Windows 11. The apps using most of your laptop land on the bunny. Bi
 - **Honest.** "Nothing is wrong right now" and "I'm not sure" are real answers. It says how sure it is, and lists what it could not check.
 - **Safe.** It never deletes files and never force quits. It can open the right settings page, or ask an app to quit normally, and it always asks you first.
 - **It checks its own advice.** When an app you dragged off has closed, it measures again instead of assuming that helped.
-- **It can keep watch (Mac only for now).** Turn on "Tell me when it's slow" and a small card appears when something is clearly wrong. It is off unless you turn it on.
+- **It can keep watch (Mac only for now).** Turn on "Tell me when it's slow" and the bunny pops up on your screen, but only when it's urgent. Tap or throw the app on its head and say yes, and the bunny kicks it out. It is off unless you turn it on.
 - **Private.** It works offline. No account, no tracking.
 
 ![The Mac window with one answer, one button and "2 more things" folded away](docs/memory.png)
@@ -120,11 +120,13 @@ Mac only for now. LapDoc must be open, but its window can be closed. Watching is
 
 1. **A glance** every 30 seconds at a few numbers macOS already keeps. On the Mac it was tested on, this used about 0.2% of one processor core.
 2. **One full check**, when it has looked slow for three minutes without a break, so a short burst is ignored.
-3. **A closer look at the browser**, only when a browser is the main problem. If one page stands out, the card says how much it uses. macOS doesn't say which tab that is, so in Chrome and Firefox it tells you where to look.
+3. **A closer look at the browser**, only when a browser is the main problem. If one page stands out, it says how much that page uses. macOS doesn't say which tab that is, so in Chrome and Firefox it tells you where to look.
 
-A card only appears for a clear problem. After one, it stays quiet for an hour, and for six hours about the same thing. It never closes anything by itself.
+If it is urgent and one of your apps is to blame, the bunny comes to the bottom of your screen with your biggest apps on its head. It leaves when things are better, when you say no, when you press its ×, or after a minute if you ignore it. It stays away from full-screen apps. For trouble that no app can be kicked out for, such as a full disk, a small card appears instead.
 
-To see a card with made-up readings: `LapDoc --example memory --notice`. To try watching without the wait: `LapDoc -watchInBackground YES --watch-fast`.
+Memory that is only a little short is not urgent, so it says nothing. After a visit or a card, it stays quiet for an hour, and for six hours about the same thing. It never closes anything by itself.
+
+To see a visit with made-up readings: `LapDoc --example memory --desktop`. A card: `LapDoc --example disk --notice`. To try watching without the wait: `LapDoc -watchInBackground YES --watch-fast`.
 
 ## What is on the bunny
 

@@ -4,46 +4,71 @@ import Diagnosis
 import SwiftUI
 import SystemReader
 
-/// The bunny that sits at the bottom of the screen with your biggest apps on its head. Off unless the person turns it on.
-/// Everything here may stop at any moment: it draws only while something moves, and does nothing at all while hidden.
+/// The bunny comes to the bottom of the screen when something is urgent, with the biggest apps on its head, and leaves again by itself.
+/// `Watching` decides when. Between visits nothing here runs.
 @MainActor final class DesktopBunny: ObservableObject {
     static let shared = DesktopBunny()
-    private static let key = "desktopBunny", spot = "desktopBunnySpot"
-    /// Seconds between readings. Apps that open or close are noticed in between without reading anything.
-    static let every = 180.0
-    private static let args = CommandLine.arguments, isTrial = args.contains("--desktop")      // `--desktop` shows it without remembering
+    private static let spot = "desktopBunnySpot"
+    /// It leaves after this many seconds when nobody takes any notice, and doesn't come out with readings older than `stale`.
+    private static let waits = 60.0, stale = 180.0
+    private static let args = CommandLine.arguments, isTrial = args.contains("--desktop")      // `--desktop` brings it at once, urgent or not
 
-    @Published var isOn = isTrial || UserDefaults.standard.bool(forKey: key) {
-        didSet {
-            guard isOn != oldValue else { return }
-            if !Self.isTrial { UserDefaults.standard.set(isOn, forKey: Self.key) }
-            isHidden = false
-            isOn ? start() : stop()
-        }
-    }
-    @Published var isHidden = false { didSet { if isHidden != oldValue { refresh() } } }
+    @Published private(set) var isVisiting = false
     /// For the menu.
     @Published private(set) var apps: [Load] = []
-    private(set) var line = "I'm still looking at your apps."
-    var toggle: Binding<Bool> { Binding(get: { self.isOn }, set: { if $0 != self.isOn { self.isOn = $0 } }) }
+    private var line = ""
     var openLapDoc: () -> Void = {}
 
     let stage = DesktopStage()
-    private var watchers: [(NotificationCenter, NSObjectProtocol)] = [], timer: DispatchSourceTimer?
+    private var watchers: [(NotificationCenter, NSObjectProtocol)] = [], waiting: Task<Void, Never>?, ignored = 0.0
     private var isLocked = false, isAsleep = false, isCovered = false, isReading = false, lastRead = -Double.infinity, readAgain: Task<Void, Never>?
     private var example: Example? { Example.named(in: Self.args) }
-    private var closedExamples: Set<String> = [], greeted = false
+    private var closedExamples: Set<String> = []
     private var now: Double { ProcessInfo.processInfo.systemUptime }
 
-    func begin() { if isOn, timer == nil { start() } }
+    func begin() {
+        guard Self.isTrial else { return }
+        Task {
+            let m: Measurements
+            if let example { m = example.readings } else { m = Trying.limit(await Task.detached(priority: .utility) { await SystemReader.measure() }.value) }
+            come(DesktopPile(m)); tryIt()
+        }
+    }
+
+    /// `more` replaces what it says about the biggest app, when a closer look found something better to do than closing it.
+    func come(_ p: DesktopPile, more: String? = nil) {
+        guard !isVisiting else { return }
+        isVisiting = true; ignored = 0; lastRead = now
+        start()
+        apps = p.apps; line = more ?? p.line
+        stage.carry(p); if stage.measuring == nil || Trying.act != nil { stage.say(line, for: more == nil ? 9 : 16) }
+        waiting = Task { [weak self] in
+            while true {
+                try? await Task.sleep(for: .seconds(1), tolerance: .seconds(0.3))
+                guard !Task.isCancelled, let self else { return }
+                if !stage.isVisible { if now - lastRead > Self.stale { return leave() } }       // too late to be news
+                else if stage.isBusy || stage.isPointedAt || stage.asked != nil || isReading || stage.measuring != nil { ignored = 0 }
+                else { ignored += 1; if ignored >= Self.waits { return leave() } }
+            }
+        }
+    }
+    func repeatIt() { stage.say(line, for: 9) }
+    /// Off it goes, until the next time something is urgent.
+    func leave() {
+        guard isVisiting else { return }
+        isVisiting = false; stop()
+        if Self.isTrial { NSApp.terminate(nil) }
+    }
+    private func leave(after seconds: Double) {
+        readAgain?.cancel()
+        readAgain = Task { try? await Task.sleep(for: .seconds(seconds)); if !Task.isCancelled { leave() } }
+    }
+    /// They said no, so it doesn't hang about.
+    func kept() { leave(after: 2.5) }
 
     private func start() {
         stage.owner = self
         if let s = UserDefaults.standard.array(forKey: Self.spot) as? [Double], s.count == 2 { stage.home = (UInt32(s[0]), s[1]) }
-        let t = DispatchSource.makeTimerSource(queue: .main)
-        t.schedule(deadline: .now() + Self.every, repeating: Self.every, leeway: .seconds(30))
-        t.setEventHandler { [weak self] in MainActor.assumeIsolated { self?.read() } }
-        t.resume(); timer = t
         let work = NSWorkspace.shared.notificationCenter, all = DistributedNotificationCenter.default(), mine = NotificationCenter.default
         func on(_ c: NotificationCenter, _ n: Notification.Name, _ f: @escaping @MainActor (Notification) -> Void) {
             watchers.append((c, c.addObserver(forName: n, object: nil, queue: .main) { note in MainActor.assumeIsolated { f(note) } }))
@@ -60,28 +85,23 @@ import SystemReader
         on(work, NSWorkspace.accessibilityDisplayOptionsDidChangeNotification) { [weak self] _ in self?.stage.setCalm(NSWorkspace.shared.accessibilityDisplayShouldReduceMotion) }
         on(mine, NSApplication.didChangeScreenParametersNotification) { [weak self] _ in self?.stage.stand(); self?.lookAround() }
         stage.setCalm(NSWorkspace.shared.accessibilityDisplayShouldReduceMotion || Self.args.contains("--calm"))
-        lastRead = -.infinity
         isLocked = !stage.isTrial && (CGSessionCopyCurrentDictionary() as? [String: Any])?["CGSSessionScreenIsLocked"] as? Bool ?? false
         lookAround(); refresh()
         if stage.isTrial { Task { try? await Task.sleep(for: .seconds(1)); NSApp.windows.filter(\.canBecomeMain).forEach { $0.close() } } }
     }
     private func stop() {
-        timer?.cancel(); timer = nil; readAgain?.cancel()
+        waiting?.cancel(); waiting = nil; readAgain?.cancel()
         watchers.forEach { $0.0.removeObserver($0.1) }; watchers = []
-        stage.close(); apps = []; greeted = false; isLocked = false; isAsleep = false
+        stage.close(); apps = []; isCovered = false; isLocked = false; isAsleep = false
     }
 
     private func refresh() {
-        let show = isOn && !isHidden && !isLocked && !isAsleep && !isCovered
-        stage.show(show)
-        caughtUp()
+        stage.show(isVisiting && !isLocked && !isAsleep && !isCovered)
     }
-    /// It can be seen again, so an old reading won't do.
-    func caughtUp() { if stage.isVisible, now - lastRead > Self.every { read() } }
     /// Steps aside for anything that covers the whole screen. Looked at only when the front app or the space changes.
     private func lookAround() {
         stage.stand()
-        guard isOn, let s = stage.screen else { return }
+        guard isVisiting, let s = stage.screen else { return }
         let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
         let top = NSScreen.screens.first?.frame.maxY ?? 0, full = CGRect(x: s.frame.minX, y: top - s.frame.maxY, width: s.frame.width, height: s.frame.height)
         isCovered = list.contains { w in
@@ -94,18 +114,22 @@ import SystemReader
 
     // MARK: - Readings
 
+    /// Only after an app has closed, to see whether that was enough.
     private func read() {
-        guard isOn, stage.isVisible, !isReading, !stage.isBusy else { return }
+        guard isVisiting, stage.isVisible, !isReading, !stage.isBusy else { return }
         isReading = true; lastRead = now
         Task {
             let m: Measurements
             if let example { m = example.readings(without: closedExamples) } else { m = Trying.limit(await Task.detached(priority: .utility) { await SystemReader.measure() }.value) }
             isReading = false
-            guard isOn, !stage.isBusy else { return again(after: 20) }
-            let p = DesktopPile(m)
-            line = p.line; stage.carry(p); if apps != p.apps { apps = p.apps }
-            if !greeted { greeted = true; if stage.measuring == nil || Trying.act != nil { stage.say(p.line) }; tryIt() }
-            if stage.measuring == "hidden" { isHidden = true }
+            guard isVisiting else { return }
+            guard !stage.isBusy else { return again(after: 10) }
+            let d = Diagnoser.diagnose(m), p = DesktopPile(m)
+            stage.carry(p); apps = p.apps; ignored = 0
+            if p.isWorthAVisit { line = p.line; return stage.say(line) }
+            line = d.verdict == .healthy && d.couldNotCheck.isEmpty ? "I looked again, and your Mac is coping now. Bye!" : d.isUrgent ? "It's still slow, but closing one of these won't fix it. Open LapDoc to see why." : "It's not urgent any more. Bye!"
+            if d.verdict == .healthy { stage.cheer() }
+            stage.say(line); leave(after: 6)
         }
     }
     private func again(after seconds: Double) {
@@ -115,18 +139,19 @@ import SystemReader
     /// An app closed by itself, or was quit some other way. It just leaves; nobody kicked it.
     private func left(_ id: String) {
         guard example == nil, stage.asked != id, NSRunningApplication.runningApplications(withBundleIdentifier: id).allSatisfy(\.isTerminated) else { return }
+        if apps.contains(where: { $0.id == id }) { again(after: 5) }
         forget(id); stage.left(id)
     }
     /// What it said may not be true any more, so it says nothing about it until the next reading.
     private func forget(_ id: String) {
         guard apps.contains(where: { $0.id == id }) else { return }
-        apps.removeAll { $0.id == id }; line = "Something closed. I'll look again soon."
+        apps.removeAll { $0.id == id }; line = "Something closed. I'll look again in a moment."
     }
 
     // MARK: - Kicking
 
     /// From the menu, so the note may take the keyboard: Return is yes, Escape is no.
-    func ask(_ l: Load) { if isHidden { isHidden = false }; stage.ask(l, keyboard: true) }
+    func ask(_ l: Load) { stage.ask(l, keyboard: true) }
 
     func agreed(_ l: Load) {
         guard case .quitApp(let id, let name) = l.fix.action else { return }
@@ -184,7 +209,7 @@ private final class TouchPanel {
         panel = QuietPanel.make(v)
         panel.ignoresMouseEvents = false        // said out loud, or an empty window lets clicks through
         panel.setAccessibilityElement(false)
-        if closes { v.toolTip = "Hide the bunny. The hare in the menu bar brings it back." }
+        if closes { v.toolTip = "Hide the bunny. It comes back only when something is urgent again." }
     }
     func put(_ r: CGRect) {
         let f = panel.frame
@@ -209,7 +234,7 @@ private final class TouchView: NSView {
     override func mouseDown(with e: NSEvent) { if e.modifierFlags.contains(.control) { rightMouseDown(with: e) } else if !closes { stage?.press() } }
     override func mouseDragged(with e: NSEvent) { if !closes { stage?.press() } }
     override func mouseUp(with e: NSEvent) {
-        if !closes { stage?.letGo() } else if bounds.contains(convert(e.locationInWindow, from: nil)) { stage?.owner?.isHidden = true }
+        if !closes { stage?.letGo() } else if bounds.contains(convert(e.locationInWindow, from: nil)) { stage?.owner?.leave() }
     }
     override func rightMouseDown(with e: NSEvent) { if let m = stage?.menu() { NSMenu.popUpContextMenu(m, with: e, for: self) } }
 }
@@ -254,22 +279,24 @@ private final class TouchView: NSView {
         isShown = on
         if on {
             if panel == nil { build() }
-            stand(); move(); panel?.orderFrontRegardless(); stir()
+            stand(); move(); panel?.alphaValue = 0; panel?.orderFrontRegardless(); fade(to: 1); stir()
         } else {
             rest(); hand = nil; question = nil; isPointedAt = false; bunny.gaze = nil
             for i in pile.items where [.held, .aside].contains(i.phase) && i.id != asked { pile.putBack(i.id) }
             closeNote(); dropAir(); panel?.orderOut(nil); layTouches()
         }
     }
+    private func fade(to a: Double) { let p = panel; NSAnimationContext.runAnimationGroup { $0.duration = 0.35; p?.animator().alphaValue = a } }
+    func cheer() { if !bunny.calm { bunny.play(.binky) }; stir() }
     func close() {
-        show(false); panel = nil; touches = []; closer = nil; loads = [:]; pile.clear(); bunny.setMood(.healthy, now: true)
+        show(false); panel = nil; asked = nil; touches = []; closer = nil; loads = [:]; pile.clear(); bunny.setMood(.healthy, now: true)
         if let seen { NotificationCenter.default.removeObserver(seen) }; seen = nil
     }
     private func build() {
         let p = QuietPanel.make(NSHostingView(rootView: DesktopView(stage: self)), clicks: false)
         p.title = "LapDoc's bunny"
         seen = NotificationCenter.default.addObserver(forName: NSWindow.didChangeOcclusionStateNotification, object: p, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { guard let self else { return }; if self.isVisible { self.stir(); self.owner?.caughtUp() } else { self.rest() } }
+            MainActor.assumeIsolated { guard let self else { return }; if self.isVisible { self.stir() } else { self.rest() } }
         }
         panel = p
     }
@@ -371,15 +398,15 @@ private final class TouchView: NSView {
             asked = l.id
             if pile.items.first(where: { $0.id == l.id })?.phase == .stacked { bunny.brace(side: side) }
             owner?.agreed(l)
-        } else { pile.putBack(l.id) }
+        } else { pile.putBack(l.id); owner?.kept() }
         stir()
     }
-    func say(_ s: String) {
+    func say(_ s: String, for seconds: Double = 6) {
         guard isShown, question == nil else { return }
         let view = Text(s).font(.system(size: 13.5, weight: .semibold)).lineSpacing(2).fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, 15).padding(.vertical, 11).frame(width: 220, alignment: .leading).modifier(Paper()).onTapGesture { [weak self] in self?.closeNote() }
         put(view, size: nil, keyboard: false, by: nil)
-        noteLeaves = Task { [weak self] in try? await Task.sleep(for: .seconds(6)); if !Task.isCancelled { self?.closeNote() } }
+        noteLeaves = Task { [weak self] in try? await Task.sleep(for: .seconds(seconds)); if !Task.isCancelled { self?.closeNote() } }
     }
     private func put(_ view: some View, size: CGSize?, keyboard: Bool, by it: Pile.Item?) {
         closeNote()
@@ -441,8 +468,8 @@ private final class TouchView: NSView {
     }
     func menu() -> NSMenu {
         let m = NSMenu()
-        for (title, act) in [("Check My Mac", { [weak self] in self?.owner?.openLapDoc() }), ("Hide the Bunny", { [weak self] in self?.owner?.isHidden = true }),
-                             ("Turn Off the Desktop Bunny", { [weak self] in self?.owner?.isOn = false })] as [(String, () -> Void)] { m.addItem(MenuAct(title, act)) }
+        for (title, act) in [("Check My Mac", { [weak self] in self?.owner?.openLapDoc() }), ("Send the Bunny Away", { [weak self] in self?.owner?.leave() }),
+                             ("Stop Watching My Mac", { [weak self] in Watching.shared.isOn = false; self?.owner?.leave() })] as [(String, () -> Void)] { m.addItem(MenuAct(title, act)) }
         return m
     }
     func press() {
@@ -478,14 +505,14 @@ private final class TouchView: NSView {
             if !moved { ask(l) } else if pile.release(l.id, speed: toss.speed(at: now)) { ask(l) }
         case .bunny:
             if moved { bunny.letGo(); if let s = screen { owner?.remember(s.id, home.along) } }
-            else { bunny.poke(); if let o = owner { say(o.line) } }
+            else { bunny.poke(); owner?.repeatIt() }
         }
         if isShown { stir() }
     }
 
     /// Plays `--try`.
     func play(_ act: String, _ l: Load) async {
-        if act == "say" { return say(owner?.line ?? "") }
+        if act == "say" { owner?.repeatIt(); return }
         if act == "hand" { return await tryHand(l) }
         if act.hasPrefix("throw") {
             pile.hold(l.id, at: Point(side * 320, -560)); raiseAir(); stir()
@@ -516,7 +543,7 @@ private extension DesktopStage {
             send(.leftMouseDown, w)
             for p in path.dropFirst() { await wait(0.02); mouse = { p }; send(.leftMouseDragged, w) }
             await wait(0.03); send(.leftMouseUp, w)
-            print("hand:", what, "asks:", question?.name ?? "no", "phase:", pile.items.first { $0.id == l.id }.map { "\($0.phase)" } ?? "-", "bunny at", Int(at.x), "hidden:", owner?.isHidden ?? false); fflush(stdout)
+            print("hand:", what, "asks:", question?.name ?? "no", "phase:", pile.items.first { $0.id == l.id }.map { "\($0.phase)" } ?? "-", "bunny at", Int(at.x), "visiting:", owner?.isVisiting ?? false); fflush(stdout)
         }
         func line(_ a: CGPoint, _ b: CGPoint, _ n: Int) -> [CGPoint] { (0...n).map { i in let t = Double(i) / Double(n); return CGPoint(x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t) } }
         await drag([app()], "tap"); await wait(1.5); answer(false); await wait(2)
@@ -548,7 +575,7 @@ private struct DesktopView: View {
             .accessibilityElement().accessibilityLabel("LapDoc's bunny").accessibilityValue(described).accessibilityAddTraits(.isImage)
             .accessibilityActions {
                 ForEach(stage.loads.values.sorted { $0.share > $1.share }) { l in Button("Kick out \(l.name)…") { stage.ask(l, keyboard: true) } }
-                Button("Hide the bunny") { stage.owner?.isHidden = true }
+                Button("Send the bunny away") { stage.owner?.leave() }
             }
             if stage.isPointedAt {
                 Image(systemName: "xmark").font(.system(size: 10, weight: .heavy)).foregroundStyle(Look.ink).frame(width: 24, height: 24)

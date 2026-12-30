@@ -29,16 +29,20 @@ public struct DesktopPile: Equatable, Sendable {
     /// One line, shown only when asked for or when something changed.
     public var line: String
     public static let most = 4
+    /// It is urgent, and one of these apps is what the check blames. Only then does the bunny come: otherwise there is nothing to kick.
+    public private(set) var isWorthAVisit = false
 
     public init(_ m: Measurements) {
         let d = Diagnoser.diagnose(m)
         mood = d.mood
         apps = Array(Diagnoser.loads(m).filter(\.canBeKicked).prefix(Self.most))
+        let ids = apps.map(\.id)
+        isWorthAVisit = d.isUrgent && (d.lead?.app.map { ids.contains($0.id) } ?? false)
         guard m.apps != nil, m.memory != nil else { line = "I couldn't read which apps are open."; return }
         guard let top = apps.first else { line = "None of your apps is taking much right now."; return }
         // An app is only blamed when the check itself blames it.
         if let lead = d.lead, lead.weight >= Diagnoser.Limit.problem {
-            if lead.app?.id == top.id, lead.confidence >= .likely { line = "\(d.answer.headline). \(top.name) is the biggest part of it." }
+            if lead.app?.id == top.id, lead.confidence >= .likely { line = "\(d.answer.headline)." + (d.answer.headline.contains(top.name) ? "" : " \(top.name) is the biggest part of it.") }
             else { line = "\(d.answer.headline). Open LapDoc to see why." }
             return
         }

@@ -50,7 +50,9 @@ import SystemReader
             guard isOn, watcher.shouldTell(d, at: ProcessInfo.processInfo.systemUptime) else { return }
             var page: HeavyPage?
             if let id = d.browserToInspect { page = await Task.detached(priority: .utility) { await BrowserLook.heaviestPage(in: id) }.value }
-            if isOn, !NSApp.isActive { tell(d, m, page: page, slowFor: watcher.slowFor(at: ProcessInfo.processInfo.systemUptime)) }
+            guard isOn, !NSApp.isActive else { return }
+            let p = DesktopPile(m)
+            if p.isWorthAVisit { DesktopBunny.shared.come(p, more: page.flatMap { d.about($0) }) } else { tell(d, m, page: page, slowFor: watcher.slowFor(at: ProcessInfo.processInfo.systemUptime)) }
         }
     }
     private func tell(_ d: Diagnosis, _ m: Measurements, page: HeavyPage?, slowFor: Double = 0) {
@@ -59,7 +61,7 @@ import SystemReader
     }
 }
 
-/// A small card in the corner. It never takes the keyboard, and stays out of full-screen apps.
+/// A small card in the corner, for trouble that no app can be kicked out for, such as a full disk or heat. It never takes the keyboard, and stays out of full-screen apps.
 @MainActor private final class NoticeWindow {
     private var panel: NSPanel?, leave: Task<Void, Never>?
 
