@@ -20,11 +20,12 @@ dummy refuse; check "an app may say no, then yes" gjs -m linux/test/closing.mjs 
 dummy hide;   check "an app may stay in the background" gjs -m linux/test/closing.mjs background; end $pid
 
 fi
-wins() { xdotool search --onlyvisible --name '^LapDoc$' >/dev/null; }
+wins() { eval "$(xdotool search --onlyvisible --name '^LapDoc$' getwindowgeometry --shell | head -5)"; [ "${WIDTH:-0}" -ge 900 ]; }      # the small window is only an apology
 if [ $part = window ]; then for e in memory healthy several; do
   ${LAPDOC:-linux/lapdoc} --example $e > "$shots/$e.log" 2>&1 & pid=$!; sleep 7
   check "the window opens ($e)" wins; [ $e = memory ] && shot start
   xdotool key Return; sleep 2; shot "$e-checking"; sleep 6; shot "$e"; end $pid; cat "$shots/$e.log"
+  check "the answer is on screen ($e)" [ "$(identify -format %k "$shots/$e.png")" -gt 500 ]
 done; fi
 
 if [ $part = real ]; then
