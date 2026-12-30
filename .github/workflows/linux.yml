@@ -2,6 +2,7 @@ name: Linux
 on:
   push:
     branches: [linux]
+concurrency: { group: linux, cancel-in-progress: true }
 permissions:
   contents: read
 jobs:
@@ -11,16 +12,16 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [closing, window, real, wayland]
+        part: [closing, window, real, wayland, cost]
     steps:
       - uses: actions/checkout@v5
       - run: node windows/test/test.js && node linux/test/test.mjs
       - run: linux/package.sh
-      - run: sudo apt-get update -q && sudo apt-get install -qy --no-install-recommends ./linux/build/lapdoc_*_all.deb xvfb openbox xdotool imagemagick weston adwaita-icon-theme fonts-cantarell
+      - run: sudo apt-get update -q && sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=20 install -qy --no-install-recommends ./linux/build/lapdoc_*_all.deb xvfb openbox xdotool imagemagick weston adwaita-icon-theme fonts-cantarell
       - run: |
           sudo loginctl enable-linger "$USER"; sleep 2
           export XDG_RUNTIME_DIR=/run/user/$(id -u); export DBUS_SESSION_BUS_ADDRESS=unix:path=$XDG_RUNTIME_DIR/bus
-          LAPDOC=lapdoc linux/test/on-linux.sh ${{ matrix.part }}
+          MODES='as-is other' LAPDOC=lapdoc linux/test/on-linux.sh ${{ matrix.part }}
       - uses: actions/upload-artifact@v5
         if: always()
         with:
