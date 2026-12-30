@@ -19,7 +19,8 @@ const SKIES = { night: ['#24326c', '#fff'], day: ['#bbd8f4', '#1e2b5c'], fever: 
 export function run(folders, { example, measuring }) {
   const app = new Gtk.Application({ application_id: 'io.github.devadathanbijunath.LapDoc', flags: example || measuring ? Gio.ApplicationFlags.NON_UNIQUE : Gio.ApplicationFlags.DEFAULT_FLAGS })
   app.connect('activate', () => { if (app.active_window) app.active_window.present(); else if (sandboxBlocked()) sorry(app); else open(app, folders, example, measuring) })
-  return app.run([])
+  // Not from inside a promise: everything that waits would then wait forever.
+  return new Promise(done => GLib.idle_add(GLib.PRIORITY_DEFAULT, () => { done(app.run([])); return GLib.SOURCE_REMOVE }))
 }
 
 /// Better a plain sentence than a crash.
@@ -33,7 +34,7 @@ function open(app, folders, example, measuring) {
   win.set_titlebar(title); win.add_css_class('lapdoc')
   Gtk.StyleContext.add_provider_for_display(win.get_display(), paint, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
   // The title bar takes the colour of the sky.
-  const sky = name => { const [back, ink] = SKIES[name] || SKIES.night, css = `window.lapdoc, window.lapdoc headerbar { background: ${back}; color: ${ink}; box-shadow: none; border: none; }`; if (paint.load_from_string) paint.load_from_string(css); else paint.load_from_data(css, -1) }
+  const sky = name => { const [back, ink] = SKIES[name] || SKIES.night, css = `window.lapdoc, window.lapdoc headerbar { background: ${back}; color: ${ink}; box-shadow: none; border: none; } window.lapdoc headerbar button { color: ${ink}; }`; if (paint.load_from_string) paint.load_from_string(css); else paint.load_from_data(css, -1) }
   sky('night')
 
   const context = new WebKit.WebContext()
@@ -60,14 +61,14 @@ function open(app, folders, example, measuring) {
     decision.ignore(); return true
   })
 
-  let apps = [], busy = false, gone = false
-  const say = m => { if (!gone) view.evaluate_javascript(`lapdocHears(${JSON.stringify(m)})`, -1, null, null, null, (_, r) => { try { view.evaluate_javascript_finish(r) } catch (e) { if (!gone) console.error('page: ' + e.message) } }) }
+  let apps = [], busy = false, ready = false, gone = false
+  const say = m => { if (ready && !gone) view.evaluate_javascript(`lapdocHears(${JSON.stringify(m)})`, -1, null, null, null, (_, r) => { try { view.evaluate_javascript_finish(r) } catch (e) { if (!gone) console.error('page: ' + e.message) } }) }
   const front = () => say({ kind: 'front', on: win.is_active })
   win.connect('notify::is-active', front); win.connect('close-request', () => { gone = true; return false })
 
   /// The only things the page can ask for.
   const heard = {
-    hello: () => { front(); if (example) say({ kind: 'icons', icons: exampleIcons() }) },
+    hello: () => { ready = true; front(); if (example) say({ kind: 'icons', icons: exampleIcons() }) },
     scene: m => sky(m.name),
     check: async () => {
       if (busy) return

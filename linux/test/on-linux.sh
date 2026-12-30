@@ -32,13 +32,13 @@ dummy plain; app=$pid
 ${LAPDOC:-linux/lapdoc} > "$shots/real.log" 2>&1 & pid=$!; sleep 7
 xdotool key Return; sleep 12; shot real
 eval "$(xdotool search --onlyvisible --name '^LapDoc$' getwindowgeometry --shell | head -5)"; echo "window at $X,$Y ${WIDTH}x$HEIGHT"
-if [ -n "${GRAB:-}" ]; then
-  set -- $GRAB; x=$((X + $1)); y=$((Y + $2)); xdotool mousemove $x $y; sleep .5; xdotool mousedown 1
-  for i in $(seq 20); do xdotool mousemove $((x + i * 20)) $((y - i * 3)); sleep .03; done; shot dragging; xdotool mouseup 1; sleep 1.5; shot asking
-  xdotool key Tab Return; sleep 5; check "dragging it off and saying yes really closes it" bash -c "! kill -0 $app 2>/dev/null"; sleep 9; shot after
-fi
+# The dummy is alone on the bunny. Take hold of it and pull it away.
+x=$((X + 203)); y=$((Y + ${GRAB:-440})); xdotool mousemove $x $y; sleep .5; xdotool mousedown 1
+for i in $(seq 20); do xdotool mousemove $((x + i * 20)) $((y - i * 8)); sleep .03; done; shot dragging; xdotool mouseup 1; sleep 1.5; shot asking
+xdotool key Tab Return; sleep 4; shot closing; check "dragging it off and saying yes really closes it" bash -c "! kill -0 $app 2>/dev/null"; sleep 9; shot after
+xdotool key ctrl+d; sleep 1; shot details
 echo "LapDoc and its helpers, share of one processor at rest:"; top -b -n 2 -d 5 | awk '/^top/{n++} n==2 && /gjs|WebKit/' | tee "$shots/cost.txt"
-kill -0 $pid; check "still running" kill -0 $pid; end $pid; cat "$shots/real.log"; end $app
+check "still running" kill -0 $pid; check "nothing went wrong inside" bash -c "! grep -E 'page:|check:|close:|JS ERROR' $shots/real.log"; end $pid; cat "$shots/real.log"; end $app
 fi
 for p in "${mine[@]}"; do kill $p; done; wait 2>/dev/null
 fi

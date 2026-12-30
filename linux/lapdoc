@@ -16,6 +16,6 @@ if (file) {
     printerr(`LapDoc couldn't open its window. It needs GTK 4 and WebKitGTK 6.0 for GJS.\n  Ubuntu, Debian, Mint:  sudo apt install gjs gir1.2-gtk-4.0 gir1.2-webkit-6.0\n  Fedora:  sudo dnf install gjs gtk4 webkitgtk6.0\n\n${e.message}`); code = 1
   }
   // Installed, everything sits in app/. In the project, the page is the one the Windows version uses.
-  if (window) code = window.run([here + '/app', here + '/../windows/app', here + '/../bunny'], { example: option('--example'), measuring: option('--measure') })
+  if (window) code = await window.run([here + '/app', here + '/../windows/app', here + '/../bunny'], { example: option('--example'), measuring: option('--measure') })
 }
 System.exit(code)
