@@ -40,6 +40,7 @@ public final class RulesTest {
         test("nobody is told to reset or clear data", () -> { for (Rules.Step s : steps(f -> { f.free = 1L; f.web = Facts.Web.BROKEN; f.sdk = 23; f.memoryLow = true; }, p -> p.onCard = true)) yes(!s.text.toLowerCase().contains("factory") && (!s.text.contains("Clear data") || s.text.contains("Don't choose")), s.text); });
         test("giving up is honest", () -> { Facts f = good(); f.sdk = 23; f.memory = 1500 * Rules.MB; yes(Rules.giveUp(app(p -> { }), f).contains("newer phone"), "old"); yes(Rules.giveUp(app(p -> { }), good()).contains("itself"), "new"); });
         test("the text for a friend", () -> { Facts f = good(); f.free = 200 * Rules.MB; f.sdk = 23; f.release = "6.0"; String r = Rules.report(f, Rules.diagnose(f, NOW), Collections.singletonList("Game: closed by itself after 1 second")); for (String s : new String[]{"Your phone is full", "Test Phone", "Android 6.0", "200 MB of 64 GB", "Game: closed", "WebView: works"}) yes(r.contains(s), s + " not in " + r); });
+        test("names keep their capital letter", () -> is(Rules.join(Arrays.asList("Storage", "Google Play services", "Date")), "Storage, Google Play services, date."));
         test("sizes", () -> { is(Rules.size(200 * Rules.MB), "200 MB"); is(Rules.size(1500 * Rules.MB), "1.5 GB"); is(Rules.memory(1900L * 1048576), "2 GB"); });
         System.out.println(tests + " tests, " + failed + " failed"); System.exit(failed == 0 ? 0 : 1);
     }

@@ -30,5 +30,6 @@ public final class WebTest extends Service {
         return START_NOT_STICKY;
     }
     private void tell(boolean works) { if (told || to == null) return; told = true; to.send(works ? 1 : 0, Bundle.EMPTY); stopSelf(); }
-    @Override public void onDestroy() { if (web != null) try { web.destroy(); } catch (Throwable ignored) { } }
+    /** WebView is heavy. Give its memory back at once. */
+    @Override public void onDestroy() { super.onDestroy(); Process.killProcess(Process.myPid()); }
 }

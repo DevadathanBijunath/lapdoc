@@ -3,7 +3,10 @@ package io.github.devadathanbijunath.lapdoc;
 import android.app.Activity;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
 import android.graphics.Typeface;
+import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.StateListDrawable;
@@ -27,7 +30,7 @@ import java.util.List;
 public final class MainActivity extends Activity {
     private static final int INK = 0xFF1E2B5C, NAVY = 0xFF2B3C78, CARAMEL = 0xFFF2A33C;
     private final Handler main = new Handler(Looper.getMainLooper());
-    private SharedPreferences kept; private Stage stage; private LinearLayout words, page; private ScrollView scroll; private float dp; private String scene = "night", screen = "start";
+    private SharedPreferences kept; private Stage stage; private LinearLayout words, page; private ScrollView scroll; private float dp; private String scene = "night"; private volatile String screen = "start";
     private Facts facts; private Rules.Answer answer; private boolean checking; private Runnable then;
     private Facts.App app; private List<Rules.Step> steps; private int step; private int insetTop;
 
@@ -113,20 +116,25 @@ public final class MainActivity extends Activity {
         if (!answer.more.isEmpty()) { text(answer.more.size() == 1 ? "1 more thing" : answer.more.size() + " more things", 15, true, 20); for (Rules.Finding f : answer.more) fold(f.title, f.why, f); }
         if (!answer.small.isEmpty()) { text("Small things", 15, true, 20); for (Rules.Finding f : answer.small) fold(f.title, f.why, f); }
         if (!facts.canSeeUse) fold("Let me see which apps close straight away", "Android can show me how long each app stays open. Turn on LapDoc in the next screen, then come back. It stays on this phone.", new Rules.Finding("use", "", "", 0, Rules.Sure.MAYBE, null, null, "Open that screen"));
-        String more = (answer.fine.isEmpty() ? "" : "Checked and fine: " + low(Rules.join(answer.fine))) + (answer.missing.isEmpty() ? "" : "\n\nCouldn't check: " + low(Rules.join(answer.missing)));
+        String more = (answer.fine.isEmpty() ? "" : "Checked and fine: " + Rules.low(Rules.join(answer.fine))) + (answer.missing.isEmpty() ? "" : "\n\nCouldn't check: " + Rules.low(Rules.join(answer.missing)));
         fold("What I checked", more.trim(), null);
         button("Send this to a friend who helps", false, 16, this::share);
         link("Check again", 4, () -> check(this::showAnswer));
         if (!biggest().isEmpty()) text("On its head: your biggest apps. Drag one off to remove it. Android asks first.", 13, false, 4).setAlpha(.8f);
     }
-    private static String low(String s) { return Character.toLowerCase(s.charAt(0)) + s.substring(1); }
     private List<Stage.Load> biggest() {
         List<Facts.App> l = new ArrayList<>(); for (Facts.App a : facts.apps) if (a.removable && a.bytes > 40 * Rules.MB) l.add(a);
         Collections.sort(l, (x, y) -> Long.compare(y.bytes, x.bytes)); List<Stage.Load> out = new ArrayList<>();
         for (Facts.App a : l) if (out.size() < 3) out.add(new Stage.Load(a.name, a.id, Rules.size(a.bytes), icon(a.id)));
         return out;
     }
-    private Drawable icon(String id) { try { return getPackageManager().getApplicationIcon(id).mutate(); } catch (Exception gone) { return null; } }
+    /** A small copy of an app's icon. The full ones can fill an old phone's memory. */
+    private Drawable icon(String id) {
+        try {
+            Drawable d = getPackageManager().getApplicationIcon(id); int n = px(36); Bitmap b = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888);
+            d.setBounds(0, 0, n, n); d.draw(new Canvas(b)); return new BitmapDrawable(getResources(), b);
+        } catch (Exception | OutOfMemoryError gone) { return null; }
+    }
     private void askRemove(Stage.Load l) { go(Rules.Do.REMOVE, l.id); }
     private void share() {
         String said = kept.getString("tested", ""); List<String> tested = new ArrayList<>(); for (String s : said.split("\n")) if (!s.isEmpty()) tested.add(s);
@@ -141,13 +149,15 @@ public final class MainActivity extends Activity {
         List<Facts.App> list = new ArrayList<>(facts.apps); Collections.sort(list, (x, y) -> (y.removable ? 1 : 0) - (x.removable ? 1 : 0));
         if (list.isEmpty()) text("I couldn't read the list of apps.", 15.5f, false, 14);
         LinearLayout box = new LinearLayout(this); box.setOrientation(LinearLayout.VERTICAL); box.setBackground(round(0x8CFFFFFF, 16)); add(box, 14);
+        List<ImageView> pictures = new ArrayList<>();
         for (Facts.App a : list) {
             LinearLayout row = new LinearLayout(this); row.setGravity(Gravity.CENTER_VERTICAL); row.setPadding(px(14), px(9), px(14), px(9)); row.setFocusable(true);
-            ImageView i = new ImageView(this); i.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO); row.addView(i, new LinearLayout.LayoutParams(px(34), px(34))); main.post(() -> i.setImageDrawable(icon(a.id)));
+            ImageView i = new ImageView(this); i.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO); row.addView(i, new LinearLayout.LayoutParams(px(34), px(34))); pictures.add(i);
             TextView t = new TextView(this); t.setText(a.name); t.setTextSize(16); t.setTextColor(INK); t.setPadding(px(14), px(6), 0, px(6)); row.addView(t);
             row.setOnClickListener(v -> choose(a)); box.addView(row, new LinearLayout.LayoutParams(-1, -2));
         }
         link("Back", 6, this::home);
+        new Thread(() -> { for (int n = 0; n < pictures.size() && screen.equals("pick"); n++) { ImageView i = pictures.get(n); Drawable d = icon(list.get(n).id); main.post(() -> i.setImageDrawable(d)); } Runtime.getRuntime().gc(); }).start();
     }
     private void choose(Facts.App a) { app = a; steps = Rules.steps(a, facts, answer); step = -1; test(); }
     private void test() {

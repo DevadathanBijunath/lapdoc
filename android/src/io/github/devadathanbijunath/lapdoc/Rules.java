@@ -129,5 +129,6 @@ final class Rules {
         if (!a.missing.isEmpty()) s.append("\nCouldn't check: ").append(join(a.missing));
         return s.toString();
     }
-    static String join(List<String> l) { StringBuilder s = new StringBuilder(); for (String x : l) s.append(s.length() == 0 ? x : ", " + Character.toLowerCase(x.charAt(0)) + x.substring(1)); return s + "."; }
+    static String low(String s) { return s.startsWith("Google") || s.startsWith("Android") ? s : Character.toLowerCase(s.charAt(0)) + s.substring(1); }
+    static String join(List<String> l) { StringBuilder s = new StringBuilder(); for (String x : l) s.append(s.length() == 0 ? x : ", " + low(x)); return s + "."; }
 }

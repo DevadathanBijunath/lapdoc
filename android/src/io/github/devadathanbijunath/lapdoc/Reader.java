@@ -66,6 +66,7 @@ final class Reader {
         web(c, f, pm);
         part(() -> f.canSeeUse = canSeeUse(c));
         part(() -> apps(c, f, pm));
+        Runtime.getRuntime().gc();      // reading every app's name opens every app's file; let go of them
         return f;
     }
 
