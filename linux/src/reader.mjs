@@ -9,7 +9,7 @@ import { Display } from './x11.mjs'
 const text = path => { try { return new TextDecoder().decode(GLib.file_get_contents(path)[1]) } catch { return null } }
 const read = (path, f) => { const t = text(path); return t === null ? null : f(t) }
 const link = path => { try { return GLib.file_read_link(path) } catch { return null } }
-const names = path => { const out = []; let d; try { d = GLib.Dir.open(path, 0) } catch { return out } for (let n; (n = d.read_name()) !== null;) out.push(n); d.close(); return out }
+const names = path => { const out = []; try { const all = Gio.File.new_for_path(path).enumerate_children('standard::name', Gio.FileQueryInfoFlags.NOFOLLOW_SYMLINKS, null); for (let f; (f = all.next_file(null));) out.push(f.get_name()); all.close(null) } catch { } return out }
 export const pause = ms => new Promise(done => GLib.timeout_add(GLib.PRIORITY_DEFAULT, ms, () => { done(); return GLib.SOURCE_REMOVE }))
 
 const PAGE = read('/proc/self/smaps', t => { const m = t.match(/^KernelPageSize:\s+(\d+) kB/m); return m && +m[1] * 1024 }) || 4096
