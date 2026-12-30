@@ -95,9 +95,13 @@ final class Stage extends View {
         if (l.icon != null) { int k = (int) (b * .37f); l.icon.setBounds((int) l.x - k, (int) l.y - k, (int) l.x + k, (int) l.y + k); l.icon.draw(c); }
         p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2 * dp); p.setColor(LINE); c.drawRoundRect(q, r, r, p); p.setStyle(Paint.Style.FILL);
         if (l.held) return;
-        p.setColor(sky == 0xFF24326C ? 0xFFFFFFFF : INK); p.setTextSize(12.5f * dp); p.setTypeface(Typeface.DEFAULT_BOLD); float at = l.x + b * .5f + 8 * dp, room = getWidth() - at - 8 * dp;
+        // A small tag, so the name stays readable in front of an ear.
+        p.setTextSize(12.5f * dp); p.setTypeface(Typeface.DEFAULT_BOLD); float at = l.x + b * .5f + 14 * dp, room = getWidth() - at - 16 * dp; boolean two = !l.amount.isEmpty();
         String n = l.name; while (n.length() > 3 && p.measureText(n) > room) n = n.substring(0, n.length() - 2).trim() + "…";
-        c.drawText(n, at, l.y - 1 * dp, p); p.setTypeface(Typeface.DEFAULT); p.setTextSize(11.5f * dp); c.drawText(l.amount, at, l.y + 13 * dp, p);
+        float wide = p.measureText(n); p.setTypeface(Typeface.DEFAULT); p.setTextSize(11.5f * dp); wide = Math.max(wide, p.measureText(l.amount)); float half = (two ? 18 : 12) * dp;
+        p.setColor(0xE6FFFFFF); c.drawRoundRect(new RectF(at - 8 * dp, l.y - half, at + wide + 8 * dp, l.y + half), 9 * dp, 9 * dp, p);
+        p.setColor(INK); if (two) c.drawText(l.amount, at, l.y + 13 * dp, p);
+        p.setTextSize(12.5f * dp); p.setTypeface(Typeface.DEFAULT_BOLD); c.drawText(n, at, l.y + (two ? -2 : 4.5f) * dp, p); p.setTypeface(Typeface.DEFAULT);
     }
     private void stars(Canvas c, int w, int h) {
         p.setColor(0xCCFFFFFF); p.setStrokeWidth(1.4f * dp); float[] at = {.1f, .3f, .22f, .52f, .3f, .24f, .56f, .3f, .66f, .5f, .9f, .56f, .08f, .68f, .45f, .42f};

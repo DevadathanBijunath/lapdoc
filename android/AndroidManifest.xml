@@ -9,7 +9,7 @@
         <package android:name="com.android.webview" />
         <package android:name="com.google.android.gms" />
     </queries>
-    <application android:label="LapDoc" android:icon="@mipmap/icon" android:theme="@style/App" android:allowBackup="false" android:supportsRtl="false">
+    <application android:label="LapDoc" android:icon="@mipmap/icon" android:theme="@style/App" android:allowBackup="false" android:supportsRtl="false" android:enableOnBackInvokedCallback="false">
         <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode|density">
             <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
         </activity>

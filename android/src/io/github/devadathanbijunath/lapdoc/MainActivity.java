@@ -159,6 +159,8 @@ public final class MainActivity extends Activity {
     private void launch() {
         Intent i = getPackageManager().getLaunchIntentForPackage(app.id);
         if (i == null) { say(app.name + " isn't on this phone now."); return; }
+        // On old Android, open it on top of LapDoc: then a crash falls back here instead of to the home screen. New Android also closes what is under a crash, so there it opens beside.
+        if (Build.VERSION.SDK_INT < 29) i.setFlags(0);
         // Written down first: on a phone short of memory, LapDoc itself may be closed meanwhile.
         kept.edit().putString("testing", app.id).putInt("step", step).putLong("at", System.currentTimeMillis()).commit();
         try { startActivity(i); } catch (Exception e) { kept.edit().remove("testing").commit(); say("Android couldn't open " + app.name + "."); }
@@ -176,8 +178,8 @@ public final class MainActivity extends Activity {
     private void returned(long ms) {
         paint("day"); clear("returned"); stage.setMood("tired"); stage.setLoads(Collections.singletonList(new Stage.Load(app.name, app.id, "", icon(app.id)))); long s = Math.max(1, Math.round(ms / 1000.0));
         text("Did it close by itself?", 27, true, 4);
-        text(ms < 120000 ? "You were back here after " + (s == 1 ? "about 1 second." : s + " seconds.") : "You've been away for a while.", 16, false, 8);
-        button("Yes, it closed by itself", true, 18, () -> { note(app.name + ": closed by itself" + (ms < 120000 ? " after " + (s == 1 ? "1 second" : s + " seconds") : "") + (step >= 0 && step < steps.size() ? ", also after: " + steps.get(step).title : "")); step++; showStep(); });
+        text(ms < 15000 ? "You were back here after " + (s == 1 ? "about 1 second." : s + " seconds.") : "I can't see that from here, so I have to ask.", 16, false, 8);
+        button("Yes, it closed by itself", true, 18, () -> { note(app.name + ": closed by itself" + (ms < 15000 ? " after " + (s == 1 ? "1 second" : s + " seconds") : "") + (step >= 0 && step < steps.size() ? ", also after: " + steps.get(step).title : "")); step++; showStep(); });
         button("No, it works", false, 10, this::works);
     }
     private void note(String s) { String all = kept.getString("tested", "") + s + "\n"; String[] l = all.split("\n"); StringBuilder out = new StringBuilder(); for (int i = Math.max(0, l.length - 8); i < l.length; i++) out.append(l[i]).append("\n"); kept.edit().putString("tested", out.toString()).apply(); }
