@@ -1,12 +1,26 @@
 name: Linux
 on:
   push:
-    branches: [linux]
-concurrency: { group: linux, cancel-in-progress: true }
+    branches: [main, linux]
+    paths: [linux/**, windows/app/**, windows/test/**, bunny/**, .github/workflows/linux.yml]
+concurrency: { group: "linux-${{ github.ref }}", cancel-in-progress: true }
 permissions:
   contents: read
 jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: node windows/test/test.js && node linux/test/test.mjs
+      - run: command -v rpmbuild || (sudo apt-get update -q && sudo apt-get install -qy rpm)
+      - run: linux/package.sh
+      - uses: actions/upload-artifact@v5
+        with: { name: downloads, path: linux/build/downloads }
+
+  # Every part installs the same files people download.
   ubuntu:
+    needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     strategy:
@@ -15,47 +29,51 @@ jobs:
         part: [closing, window, real, wayland, cost]
     steps:
       - uses: actions/checkout@v5
-      - run: node windows/test/test.js && node linux/test/test.mjs
-      - run: linux/package.sh
+      - uses: actions/download-artifact@v5
+        with: { name: downloads, path: downloads }
       - run: |      # the download server is sometimes very slow, and a second try usually isn't
           for try in 1 2 3; do
-            sudo timeout 45 apt-get update -q && sudo timeout 90 apt-get install -qy --no-install-recommends ./linux/build/lapdoc_*_all.deb xvfb openbox xdotool imagemagick weston adwaita-icon-theme fonts-cantarell && exit 0
+            sudo timeout 45 apt-get update -q && sudo timeout 90 apt-get install -qy --no-install-recommends ./downloads/LapDoc-Linux.deb xvfb openbox xdotool imagemagick weston adwaita-icon-theme fonts-cantarell && exit 0
             sudo dpkg --configure -a
           done; exit 1
       - run: |
           sudo loginctl enable-linger "$USER"; sleep 2
           export XDG_RUNTIME_DIR=/run/user/$(id -u); export DBUS_SESSION_BUS_ADDRESS=unix:path=$XDG_RUNTIME_DIR/bus
           LAPDOC=lapdoc linux/test/on-linux.sh ${{ matrix.part }}
+      - run: sudo apt-get remove -qy lapdoc && test ! -e /etc/apparmor.d/lapdoc && test ! -e /usr/share/lapdoc
       - uses: actions/upload-artifact@v5
         if: always()
-        with:
-          name: ${{ matrix.part }}
-          path: |
-            linux/build/shots
-            linux/build/*.deb
-            linux/build/*.tar.gz
+        with: { name: "${{ matrix.part }}", path: linux/build/shots }
+
   others:
+    needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
-        image: ["fedora:latest", "debian:12"]
-        part: [closing, window]
+        part: [closing, window, real]
+        on: [{ name: fedora, image: "fedora:latest", file: rpm }, { name: debian, image: "debian:12", file: deb }, { name: plain, image: "fedora:latest", file: tar.gz }]
     container:
-      image: ${{ matrix.image }}
+      image: ${{ matrix.on.image }}
       options: --privileged
     steps:
       - run: |
-          if command -v dnf; then dnf install -qy git nodejs gjs gtk4 webkitgtk6.0 xorg-x11-server-Xvfb openbox xdotool ImageMagick procps-ng dbus-daemon adwaita-icon-theme bubblewrap
-          else apt-get update -q; apt-get install -qy --no-install-recommends ca-certificates git nodejs gjs gir1.2-gtk-4.0 gir1.2-webkit-6.0 xvfb openbox xdotool imagemagick procps dbus adwaita-icon-theme bubblewrap dpkg-dev; fi
+          if command -v dnf; then dnf install -qy git nodejs tar xorg-x11-server-Xvfb openbox xdotool ImageMagick procps-ng dbus-daemon adwaita-icon-theme
+          else apt-get update -q; apt-get install -qy --no-install-recommends ca-certificates git nodejs xvfb openbox xdotool imagemagick procps dbus adwaita-icon-theme; fi
       - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with: { name: downloads, path: downloads }
       # A container borrows Ubuntu's kernel, and with it a block that Fedora and Debian don't have.
       - run: echo 0 > /proc/sys/kernel/apparmor_restrict_unprivileged_userns
-      - run: gjs --version; node linux/test/test.mjs | tail -1; dbus-run-session linux/test/on-linux.sh ${{ matrix.part }}
+      - run: |
+          case ${{ matrix.on.file }} in
+            rpm) dnf install -qy ./downloads/LapDoc-Linux.rpm; run=lapdoc ;;
+            deb) apt-get install -qy --no-install-recommends ./downloads/LapDoc-Linux.deb; run=lapdoc ;;
+            *) dnf install -qy gjs gtk4 webkitgtk6.0; tar -xzf downloads/LapDoc-Linux.tar.gz -C /opt; run=/opt/LapDoc/lapdoc ;;
+          esac
+          gjs --version; LAPDOC=$run dbus-run-session linux/test/on-linux.sh ${{ matrix.part }}
         shell: bash
       - uses: actions/upload-artifact@v5
         if: always()
-        with:
-          name: ${{ matrix.part }}-${{ matrix.image == 'debian:12' && 'debian' || 'fedora' }}
-          path: linux/build/shots
+        with: { name: "${{ matrix.part }}-${{ matrix.on.name }}", path: linux/build/shots }

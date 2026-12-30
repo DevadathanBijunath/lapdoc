@@ -1,8 +1,9 @@
 #!/bin/sh
-# Makes linux/build/lapdoc_<version>_all.deb for Ubuntu, Debian and Mint, and a .tar.gz for everything else. Needs dpkg-deb.
+# Makes linux/build/downloads: a .deb for Ubuntu, Debian and Mint, an .rpm for Fedora, and a .tar.gz for everything else.
+# Needs dpkg-deb, and rpmbuild for the .rpm.
 set -eu
-cd "$(dirname "$0")"; version=${1:-0.5.0}; id=io.github.devadathanbijunath.LapDoc; root=build/deb
-rm -rf build; mkdir -p "$root/DEBIAN" "$root/usr/bin" "$root/usr/share/lapdoc/app" "$root/usr/share/applications" "$root/usr/share/icons/hicolor/256x256/apps" "$root/usr/share/doc/lapdoc"
+cd "$(dirname "$0")"; version=${1:-0.6.0}; id=io.github.devadathanbijunath.LapDoc; root=build/deb
+rm -rf build; mkdir -p build/downloads "$root/DEBIAN" "$root/usr/bin" "$root/usr/share/lapdoc/app" "$root/usr/share/applications" "$root/usr/share/icons/hicolor/256x256/apps" "$root/usr/share/doc/lapdoc"
 cp -R lapdoc src "$root/usr/share/lapdoc/"; cp ../windows/app/* ../bunny/bunny.js "$root/usr/share/lapdoc/app/"
 cp lapdoc.png "$root/usr/share/icons/hicolor/256x256/apps/$id.png"; cp ../LICENSE "$root/usr/share/doc/lapdoc/copyright"
 printf '#!/bin/sh\nexec gjs -m /usr/share/lapdoc/lapdoc "$@"\n' > "$root/usr/bin/lapdoc"; chmod 755 "$root/usr/bin/lapdoc"
@@ -49,6 +50,33 @@ Description: Tells you in plain words why your PC is slow
  A bunny carries the apps that use most of your PC. Drag one off to ask it
  to close. It never force quits, deletes a file or changes a setting.
 D
-dpkg-deb --build --root-owner-group "$root" "build/lapdoc_${version}_all.deb"
-mkdir -p "build/LapDoc"; cp -R "$root/usr/share/lapdoc/." build/LapDoc/; cp lapdoc.png ../LICENSE build/LapDoc/; tar -czf build/LapDoc-Linux.tar.gz -C build LapDoc
-ls -l build
+dpkg-deb --build --root-owner-group "$root" build/downloads/LapDoc-Linux.deb
+mkdir -p "build/LapDoc"; cp -R "$root/usr/share/lapdoc/." build/LapDoc/; cp lapdoc.png ../LICENSE build/LapDoc/; tar -czf build/downloads/LapDoc-Linux.tar.gz -C build LapDoc
+if command -v rpmbuild >/dev/null; then
+  mv "$root/DEBIAN" build/DEBIAN; rm "$root/usr/share/lapdoc/apparmor"      # Fedora doesn't have the block this is for
+  cat > build/lapdoc.spec <<D
+Name: lapdoc
+Version: $version
+Release: 1
+Summary: Tells you in plain words why your PC is slow
+License: MIT
+URL: https://github.com/DevadathanBijunath/lapdoc
+BuildArch: noarch
+AutoReqProv: no
+Requires: gjs, gtk4, webkitgtk6.0
+%description
+A bunny carries the apps that use most of your PC. Drag one off to ask it
+to close. It never force quits, deletes a file or changes a setting.
+%install
+cp -a $PWD/$root/. %{buildroot}/
+%files
+/usr/bin/lapdoc
+/usr/share/lapdoc
+/usr/share/applications/$id.desktop
+/usr/share/icons/hicolor/256x256/apps/$id.png
+/usr/share/doc/lapdoc
+D
+  rpmbuild -bb --define "_topdir $PWD/build/rpm" --define "_binary_payload w9.gzdio" build/lapdoc.spec >/dev/null
+  cp build/rpm/RPMS/noarch/*.rpm build/downloads/LapDoc-Linux.rpm
+fi
+ls -l build/downloads

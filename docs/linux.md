@@ -1,6 +1,6 @@
 # The Linux version
 
-**Not released yet.** So far it has only been tried on stand-in screens on GitHub's computers, never on a laptop somebody uses.
+So far it has only been tested automatically, on stand-in screens on GitHub's computers, never on a laptop somebody uses. If something looks wrong on yours, please [open an issue](https://github.com/DevadathanBijunath/lapdoc/issues).
 
 The same idea as on the Mac and Windows: one button, one plain answer, the bunny under the apps that use most, and one safe thing to try. It is written with GTK 4 and JavaScript, and shares its page, bunny and rules with the Windows version.
 
@@ -12,17 +12,16 @@ The same idea as on the Mac and Windows: one button, one plain answer, the bunny
 - "Nothing is wrong right now" and "I'm not sure" are real answers. A reading that failed is never treated as fine.
 - It makes no network requests of its own and needs no password to run.
 
-## Try it
+## Install or build it
 
-It needs GTK 4, WebKitGTK 6.0 and GJS: Ubuntu 24.04, Debian 12, Fedora 39 or newer should have them.
+It needs GTK 4, WebKitGTK 6.0 and GJS. The `.deb` and `.rpm` on [the latest release](https://github.com/DevadathanBijunath/lapdoc/releases/latest) bring them along. Tested on Ubuntu 24.04, Debian 12 and the newest Fedora.
 
 ```sh
-linux/package.sh                              # makes linux/build/lapdoc_0.5.0_all.deb and LapDoc-Linux.tar.gz
-sudo apt install ./linux/build/lapdoc_*.deb   # Ubuntu, Debian, Mint
-linux/lapdoc                                  # or straight from this folder
+linux/lapdoc       # straight from this folder
+linux/package.sh   # makes the download files in linux/build/downloads
 ```
 
-Ubuntu 24.04 and later stop the web view's safety sandbox unless an app is allowed to use it by name. The `.deb` adds that permission for LapDoc only (`/etc/apparmor.d/lapdoc`) and takes it away again when you remove it. Straight from the folder, LapDoc says so instead of opening there.
+Ubuntu 24.04 and later stop the web view's safety sandbox unless an app is allowed to use it by name. The `.deb` adds that permission for LapDoc only (`/etc/apparmor.d/lapdoc`) and takes it away again when you remove it. Straight from a folder, LapDoc says so there instead of opening.
 
 - `--example memory` (or `healthy`, `disk`, `busy`, `unsure`, `several`) uses made-up readings.
 - `--readings file.json` writes one set of real readings and stops. It lists the programs you have running, so look through it before sharing it.
@@ -58,4 +57,4 @@ It uses up to 400 MB of memory, nearly all of it for the web view and shared wit
 
 ## Tests
 
-`node linux/test/test.mjs` tests the parts that need no Linux. `linux/test/on-linux.sh` opens the real window on a stand-in screen, drags a stand-in app off the bunny and checks that it closed. GitHub runs both for every change, on Ubuntu, Fedora and Debian.
+`node linux/test/test.mjs` tests the parts that need no Linux. `linux/test/on-linux.sh` opens the real window on a stand-in screen, drags a stand-in app off the bunny and checks that it closed. GitHub runs both for every change, on Ubuntu, Fedora and Debian, with the same files people download.

@@ -6,7 +6,7 @@
 
 ![Apps fall onto a bunny and squash it. Dragging Safari off lets it jump up again.](docs/demo.gif)
 
-For Mac and Windows 11. The apps using most of your laptop land on the bunny. Bigger means it uses more. Drag one off to close it.
+For Mac, Windows 11 and Linux. The apps using most of your laptop land on the bunny. Bigger means it uses more. Drag one off to close it.
 
 (The pictures use example readings.)
 
@@ -25,11 +25,11 @@ You can save the answer as a picture:
 
 You can leave out which apps you have open.
 
-The keyboard works too: ⌘Return presses the main button, ⌘E opens the other problems, ⌘D opens the details and ⌘S saves the picture. On Windows, use Ctrl instead of ⌘.
+The keyboard works too: ⌘Return presses the main button, ⌘E opens the other problems, ⌘D opens the details and ⌘S saves the picture. On Windows and Linux, use Ctrl instead of ⌘.
 
 ## Download
 
-Both are on [the latest release](https://github.com/DevadathanBijunath/lapdoc/releases/latest).
+All of them are on [the latest release](https://github.com/DevadathanBijunath/lapdoc/releases/latest).
 
 ### Windows 11
 
@@ -51,6 +51,18 @@ For Macs with Apple silicon (M1 or later) and macOS 14 or later:
 
 So far it has only been tested on one Mac, running macOS 26. If something looks wrong on yours, please [open an issue](https://github.com/DevadathanBijunath/lapdoc/issues).
 
+### Linux
+
+![The Linux version with its answer](docs/linux.png)
+
+- **Ubuntu 24.04 or later, Debian 12 or later:** get `LapDoc-Linux.deb` and open it with your software app, or run `sudo apt install ./LapDoc-Linux.deb`.
+- **Fedora:** get `LapDoc-Linux.rpm` and open it with your software app, or run `sudo dnf install ./LapDoc-Linux.rpm`.
+- **Something else:** get `LapDoc-Linux.tar.gz`, unpack it and run `./lapdoc` inside. It needs GJS, GTK 4 and WebKitGTK 6.0.
+
+Many newer Linux desktops use Wayland, which doesn't let one app close another's windows. There, LapDoc can only ask some apps to quit. For the rest, it tells you to close them yourself.
+
+This is the newest version. So far it has only been tested automatically, on GitHub's Ubuntu, Fedora and Debian computers, not on a laptop somebody uses. If something looks wrong on yours, please [open an issue](https://github.com/DevadathanBijunath/lapdoc/issues). [More about the Linux version](docs/linux.md).
+
 ## Build it yourself
 
 On Windows 11, this uses the compiler that comes with Windows:
@@ -58,6 +70,8 @@ On Windows 11, this uses the compiler that comes with Windows:
 ```powershell
 powershell -ExecutionPolicy Bypass -File windows\build.ps1
 ```
+
+On Linux there is nothing to build: run `linux/lapdoc`. `linux/package.sh` makes the download files.
 
 The rest of this page is about the Mac version. You need macOS 14 or later and Apple's free Command Line Tools (`xcode-select --install`). Xcode is not needed.
 
@@ -110,8 +124,9 @@ Add `--json` to see the raw readings, or `--card result.png` to save the picture
 - `Sources/Diagnosis`: the rules. No system calls, so tests can use made-up readings.
 - `Sources/SystemReader`: reads the Mac. Changes nothing.
 - `Sources/BunnyMotion`: how the bunny moves and how things pile up on it. Physics only, no drawing. The tests compare it with exact poses from the original design.
-- `bunny`: the original web version of the bunny. The Mac app is a port of it, and the Windows app uses it directly.
-- `windows`: the [Windows version](docs/windows.md).
+- `bunny`: the original web version of the bunny. The Mac app is a port of it, and the Windows and Linux apps use it directly.
+- `windows`: the [Windows version](docs/windows.md). Linux shares its page, `windows/app`.
+- `linux`: the [Linux version](docs/linux.md), with GTK and JavaScript.
 - `Sources/LapDoc`: the window, the drawing, the result card and `--print`.
 
 ## Keeping watch
@@ -144,7 +159,7 @@ An app about slow computers must be light itself. The bunny is drawn 60 times a 
 
 ## What's next
 
-Keeping watch on Windows too. Then a Linux version. The page, the bunny and the rules in `windows/app` should work there as they are. It needs its own window and its own way to read the computer.
+Keeping watch on Windows and Linux too, with the bunny that visits.
 
 ## Support it
 
