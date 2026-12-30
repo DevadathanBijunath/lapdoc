@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- No internet permission on purpose: nothing can leave the phone unless its owner shares it. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.github.devadathanbijunath.lapdoc">
+    <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" />        <!-- only works once the owner allows it in Settings -->
+    <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />    <!-- to open Android's own "remove this app?" question -->
+    <queries>
+        <intent><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent>
+        <package android:name="com.google.android.webview" />
+        <package android:name="com.android.webview" />
+        <package android:name="com.google.android.gms" />
+    </queries>
+    <application android:label="LapDoc" android:icon="@mipmap/icon" android:theme="@style/App" android:allowBackup="false" android:supportsRtl="false">
+        <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode|density">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity>
+        <!-- In a process of its own, so a broken WebView can't take LapDoc down with it. -->
+        <service android:name=".WebTest" android:process=":web" android:exported="false" />
+    </application>
+</manifest>

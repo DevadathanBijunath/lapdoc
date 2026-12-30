@@ -1,0 +1,232 @@
+package io.github.devadathanbijunath.lapdoc;
+
+import android.app.Activity;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.StateListDrawable;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.provider.Settings;
+import android.view.Gravity;
+import android.view.View;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+
+/** The one screen: a bunny, one answer, one thing to try. */
+public final class MainActivity extends Activity {
+    private static final int INK = 0xFF1E2B5C, NAVY = 0xFF2B3C78, CARAMEL = 0xFFF2A33C;
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private SharedPreferences kept; private Stage stage; private LinearLayout words, page; private ScrollView scroll; private float dp; private String scene = "night", screen = "start";
+    private Facts facts; private Rules.Answer answer; private boolean checking; private Runnable then;
+    private Facts.App app; private List<Rules.Step> steps; private int step; private int insetTop;
+
+    @Override protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        dp = getResources().getDisplayMetrics().density; kept = getSharedPreferences("kept", MODE_PRIVATE);
+        page = new LinearLayout(this); page.setOrientation(LinearLayout.VERTICAL);
+        stage = new Stage(this); stage.pulled = this::askRemove; page.addView(stage, new LinearLayout.LayoutParams(-1, 0, 42));
+        scroll = new ScrollView(this); scroll.setFillViewport(true); words = new LinearLayout(this); words.setOrientation(LinearLayout.VERTICAL); words.setPadding(px(24), px(10), px(24), px(24)); scroll.addView(words); page.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 58));
+        setContentView(page);
+        if (Build.VERSION.SDK_INT >= 35) page.setOnApplyWindowInsetsListener((v, i) -> {      // newer Android draws under its own bars
+            android.graphics.Insets in = i.getInsets(android.view.WindowInsets.Type.systemBars() | android.view.WindowInsets.Type.displayCutout());
+            insetTop = in.top; stage.setInset(in.top); page.setPadding(in.left, 0, in.right, in.bottom); return i;
+        });
+        if (kept.getString("testing", null) == null) start();
+    }
+
+    // ---- small parts
+
+    private int px(float v) { return Math.round(v * dp); }
+    private int ink() { return scene.equals("night") ? 0xFFFFFFFF : INK; }
+    private void paint(String s) {
+        scene = s; stage.setColours(s); int sky = Stage.skyOf(s), ground = Stage.groundOf(s); boolean light = !s.equals("night");
+        page.setBackgroundColor(ground);
+        if (Build.VERSION.SDK_INT < 35) { getWindow().setStatusBarColor(Build.VERSION.SDK_INT < 23 && light ? NAVY : sky); getWindow().setNavigationBarColor(Build.VERSION.SDK_INT < 26 && light ? NAVY : ground); }
+        int flags = 0; if (light && Build.VERSION.SDK_INT >= 23) flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR; if (light && Build.VERSION.SDK_INT >= 26) flags |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+        getWindow().getDecorView().setSystemUiVisibility(flags);
+    }
+    private void clear(String name) { screen = name; words.removeAllViews(); scroll.scrollTo(0, 0); }
+    private TextView text(String s, float size, boolean bold, float top) {
+        TextView t = new TextView(this); t.setText(s); t.setTextSize(size); t.setTextColor(ink()); if (bold) t.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD)); t.setLineSpacing(0, bold ? 1.05f : 1.18f);
+        add(t, top); return t;
+    }
+    private void add(View v, float top) { LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(-1, -2); l.topMargin = px(top); words.addView(v, l); }
+    private GradientDrawable round(int colour, float r) { GradientDrawable g = new GradientDrawable(); g.setColor(colour); g.setCornerRadius(px(r)); return g; }
+    private TextView button(String s, boolean strong, float top, Runnable f) {
+        TextView t = new TextView(this); boolean night = scene.equals("night"); int back = strong ? (night ? CARAMEL : NAVY) : (night ? 0x26FFFFFF : 0x8CFFFFFF);
+        t.setText(s); t.setTextSize(16); t.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL)); t.setTextColor(strong ? (night ? INK : 0xFFFFFFFF) : ink()); t.setGravity(Gravity.CENTER); t.setPadding(px(20), px(13), px(20), px(13)); t.setMinHeight(px(50));
+        StateListDrawable d = new StateListDrawable(); GradientDrawable pressed = round(back, 25); pressed.setAlpha(170); GradientDrawable focus = round(back, 25); focus.setStroke(px(2.5f), ink());
+        d.addState(new int[]{android.R.attr.state_pressed}, pressed); d.addState(new int[]{android.R.attr.state_focused}, focus); d.addState(new int[0], round(back, 25)); t.setBackground(d);
+        t.setFocusable(true); t.setOnClickListener(v -> f.run()); add(t, top); return t;
+    }
+    private TextView link(String s, float top, Runnable f) { TextView t = text(s, 15, false, top); t.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL)); t.setPadding(0, px(12), 0, px(12)); t.setFocusable(true); t.setOnClickListener(v -> f.run()); return t; }
+    /** A line that opens the rest below it. */
+    private void fold(String title, String body, Rules.Finding f) {
+        LinearLayout box = new LinearLayout(this); box.setOrientation(LinearLayout.VERTICAL); box.setBackground(round(0x8CFFFFFF, 16)); box.setPadding(px(16), px(4), px(16), px(4));
+        TextView head = new TextView(this); head.setText(title + "  ›"); head.setTextSize(15); head.setTextColor(INK); head.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL)); head.setPadding(0, px(12), 0, px(12)); box.addView(head);
+        LinearLayout in = new LinearLayout(this); in.setOrientation(LinearLayout.VERTICAL); in.setVisibility(View.GONE); in.setPadding(0, 0, 0, px(12)); box.addView(in);
+        TextView t = new TextView(this); t.setText(body); t.setTextSize(14.5f); t.setTextColor(INK); t.setLineSpacing(0, 1.18f); in.addView(t);
+        if (f != null && f.button != null) { TextView b = new TextView(this); b.setText(f.button); b.setTextSize(14.5f); b.setTextColor(INK); b.setTypeface(Typeface.DEFAULT_BOLD); b.setPadding(px(16), px(11), px(16), px(11)); b.setBackground(round(0x261E2B5C, 22)); LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(-2, -2); l.topMargin = px(10); b.setOnClickListener(v -> go(f.act, f.on)); in.addView(b, l); }
+        head.setOnClickListener(v -> { boolean open = in.getVisibility() != View.VISIBLE; in.setVisibility(open ? View.VISIBLE : View.GONE); head.setText(title + (open ? "  ⌄" : "  ›")); });
+        add(box, 8);
+    }
+
+    // ---- the start, and a check
+
+    private void start() {
+        paint("night"); clear("start"); stage.setLoads(Collections.<Stage.Load>emptyList()); stage.setMood("sleeping");
+        text("What's wrong with my phone?", 29, true, 6);
+        text("I'll check it and tell you the main problem, in plain words.", 16, false, 8);
+        button("Check my phone", true, 18, () -> check(this::showAnswer));
+        button("An app keeps closing", false, 10, () -> { if (facts == null) check(this::pick); else pick(); });
+        text("Nothing is changed. Nothing leaves this phone.", 13, false, 14).setAlpha(.8f);
+    }
+    private void check(Runnable after) {
+        then = after; if (checking) return;
+        checking = true; paint("day"); clear("checking"); stage.setLoads(Collections.<Stage.Load>emptyList()); stage.setMood("healthy");
+        text("Looking around…", 29, true, 6); TextView now = text("Storage and memory", 16, false, 8);
+        String[] say = {"Storage and memory", "The parts other apps need", "Testing WebView", "Your apps"}; long began = System.currentTimeMillis();
+        for (int i = 1; i < say.length; i++) { String s = say[i]; main.postDelayed(() -> now.setText(s), i * 900L); }
+        new Thread(() -> {
+            Facts f = Reader.read(getApplicationContext(), Long.parseLong(getString(R.string.built)));
+            long left = 3200 - (System.currentTimeMillis() - began);
+            main.postDelayed(() -> { checking = false; if (isDestroyed()) return; facts = f; answer = Rules.diagnose(f, System.currentTimeMillis()); Runnable t = then; then = null; if (t != null) t.run(); }, Math.max(0, left));
+        }).start();
+    }
+    private void showAnswer() {
+        paint(answer.lead != null ? "fever" : answer.mood.equals("healthy") ? "day" : "fog"); clear("answer"); stage.setMood(answer.mood); stage.setLoads(biggest());
+        text(answer.headline, 28, true, 4); text(answer.why, 16, false, 8);
+        if (answer.doubt != null) text(answer.doubt, 14, true, 8);
+        if (answer.lead != null && answer.lead.button != null) button(answer.lead.button, true, 16, () -> go(answer.lead.act, answer.lead.on));
+        button("An app keeps closing", answer.lead == null || answer.lead.button == null, 10, this::pick);
+        if (!answer.more.isEmpty()) { text(answer.more.size() == 1 ? "1 more thing" : answer.more.size() + " more things", 15, true, 20); for (Rules.Finding f : answer.more) fold(f.title, f.why, f); }
+        if (!answer.small.isEmpty()) { text("Small things", 15, true, 20); for (Rules.Finding f : answer.small) fold(f.title, f.why, f); }
+        if (!facts.canSeeUse) fold("Let me see which apps close straight away", "Android can show me how long each app stays open. Turn on LapDoc in the next screen, then come back. It stays on this phone.", new Rules.Finding("use", "", "", 0, Rules.Sure.MAYBE, null, null, "Open that screen"));
+        String more = (answer.fine.isEmpty() ? "" : "Checked and fine: " + low(Rules.join(answer.fine))) + (answer.missing.isEmpty() ? "" : "\n\nCouldn't check: " + low(Rules.join(answer.missing)));
+        fold("What I checked", more.trim(), null);
+        button("Send this to a friend who helps", false, 16, this::share);
+        link("Check again", 4, () -> check(this::showAnswer));
+        if (!biggest().isEmpty()) text("On its head: your biggest apps. Drag one off to remove it. Android asks first.", 13, false, 4).setAlpha(.8f);
+    }
+    private static String low(String s) { return Character.toLowerCase(s.charAt(0)) + s.substring(1); }
+    private List<Stage.Load> biggest() {
+        List<Facts.App> l = new ArrayList<>(); for (Facts.App a : facts.apps) if (a.removable && a.bytes > 40 * Rules.MB) l.add(a);
+        Collections.sort(l, (x, y) -> Long.compare(y.bytes, x.bytes)); List<Stage.Load> out = new ArrayList<>();
+        for (Facts.App a : l) if (out.size() < 3) out.add(new Stage.Load(a.name, a.id, Rules.size(a.bytes), icon(a.id)));
+        return out;
+    }
+    private Drawable icon(String id) { try { return getPackageManager().getApplicationIcon(id).mutate(); } catch (Exception gone) { return null; } }
+    private void askRemove(Stage.Load l) { go(Rules.Do.REMOVE, l.id); }
+    private void share() {
+        String said = kept.getString("tested", ""); List<String> tested = new ArrayList<>(); for (String s : said.split("\n")) if (!s.isEmpty()) tested.add(s);
+        try { startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, Rules.report(facts, answer, tested)), "Send with")); } catch (Exception none) { say("I couldn't open that."); }
+    }
+
+    // ---- one app that keeps closing
+
+    private void pick() {
+        paint("day"); clear("pick"); stage.setLoads(Collections.<Stage.Load>emptyList()); stage.setMood(answer.lead == null ? "healthy" : "tired");
+        text("Which app keeps closing?", 27, true, 4); text("I'll open it for you and see what happens.", 15.5f, false, 6);
+        List<Facts.App> list = new ArrayList<>(facts.apps); Collections.sort(list, (x, y) -> (y.removable ? 1 : 0) - (x.removable ? 1 : 0));
+        if (list.isEmpty()) text("I couldn't read the list of apps.", 15.5f, false, 14);
+        LinearLayout box = new LinearLayout(this); box.setOrientation(LinearLayout.VERTICAL); box.setBackground(round(0x8CFFFFFF, 16)); add(box, 14);
+        for (Facts.App a : list) {
+            LinearLayout row = new LinearLayout(this); row.setGravity(Gravity.CENTER_VERTICAL); row.setPadding(px(14), px(9), px(14), px(9)); row.setFocusable(true);
+            ImageView i = new ImageView(this); i.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO); row.addView(i, new LinearLayout.LayoutParams(px(34), px(34))); main.post(() -> i.setImageDrawable(icon(a.id)));
+            TextView t = new TextView(this); t.setText(a.name); t.setTextSize(16); t.setTextColor(INK); t.setPadding(px(14), px(6), 0, px(6)); row.addView(t);
+            row.setOnClickListener(v -> choose(a)); box.addView(row, new LinearLayout.LayoutParams(-1, -2));
+        }
+        link("Back", 6, this::home);
+    }
+    private void choose(Facts.App a) { app = a; steps = Rules.steps(a, facts, answer); step = -1; test(); }
+    private void test() {
+        paint("day"); clear("test"); stage.setMood("healthy");
+        stage.setLoads(Collections.singletonList(new Stage.Load(app.name, app.id, "", icon(app.id))));
+        text("Let's open " + app.name, 27, true, 4); text("Use it the way you normally do. If it closes by itself, you should land back here. If you don't, open LapDoc again.", 16, false, 8);
+        button("Open " + app.name, true, 18, this::launch); link("Back", 6, step < 0 ? this::pick : this::showStep);
+    }
+    private void launch() {
+        Intent i = getPackageManager().getLaunchIntentForPackage(app.id);
+        if (i == null) { say(app.name + " isn't on this phone now."); return; }
+        // Written down first: on a phone short of memory, LapDoc itself may be closed meanwhile.
+        kept.edit().putString("testing", app.id).putInt("step", step).putLong("at", System.currentTimeMillis()).commit();
+        try { startActivity(i); } catch (Exception e) { kept.edit().remove("testing").commit(); say("Android couldn't open " + app.name + "."); }
+    }
+    @Override protected void onResume() {
+        super.onResume(); String id = kept.getString("testing", null);
+        if (id != null) {
+            long gone = System.currentTimeMillis() - kept.getLong("at", 0); int was = kept.getInt("step", -1); kept.edit().remove("testing").commit();
+            Runnable ask = () -> { if (app == null || !app.id.equals(id)) { app = null; for (Facts.App a : facts.apps) if (a.id.equals(id)) app = a; if (app == null) { showAnswer(); return; } steps = Rules.steps(app, facts, answer); } step = was; returned(gone); };
+            if (facts == null) check(ask); else ask.run();
+        } else if (screen.equals("answer") && facts != null && !facts.canSeeUse && Reader.canSeeUse(this)) check(this::showAnswer);
+        else if (screen.equals("answer") && facts != null) for (Facts.App a : new ArrayList<>(facts.apps)) if (!here(a.id)) { facts.apps.remove(a); stage.remove(a.id); say(a.name + " is gone."); }
+    }
+    private boolean here(String id) { try { getPackageManager().getPackageInfo(id, 0); return true; } catch (Exception gone) { return false; } }
+    private void returned(long ms) {
+        paint("day"); clear("returned"); stage.setMood("tired"); stage.setLoads(Collections.singletonList(new Stage.Load(app.name, app.id, "", icon(app.id)))); long s = Math.max(1, Math.round(ms / 1000.0));
+        text("Did it close by itself?", 27, true, 4);
+        text(ms < 120000 ? "You were back here after " + (s == 1 ? "about 1 second." : s + " seconds.") : "You've been away for a while.", 16, false, 8);
+        button("Yes, it closed by itself", true, 18, () -> { note(app.name + ": closed by itself" + (ms < 120000 ? " after " + (s == 1 ? "1 second" : s + " seconds") : "") + (step >= 0 && step < steps.size() ? ", also after: " + steps.get(step).title : "")); step++; showStep(); });
+        button("No, it works", false, 10, this::works);
+    }
+    private void note(String s) { String all = kept.getString("tested", "") + s + "\n"; String[] l = all.split("\n"); StringBuilder out = new StringBuilder(); for (int i = Math.max(0, l.length - 8); i < l.length; i++) out.append(l[i]).append("\n"); kept.edit().putString("tested", out.toString()).apply(); }
+    private void showStep() {
+        if (step >= steps.size()) { giveUp(); return; }
+        if (step < 0) { test(); return; }
+        Rules.Step s = steps.get(step); paint("fever"); clear("step"); stage.setMood("sick"); stage.setLoads(Collections.singletonList(new Stage.Load(app.name, app.id, "", icon(app.id))));
+        text(step == 0 ? "Try this first" : "Try " + (step + 1) + " of " + steps.size(), 14, true, 2); text(s.title, 26, true, 4); text(s.text, 16, false, 8);
+        if (s.button != null) button(s.button, true, 16, () -> go(s.act, s.on));
+        if (s.act == Rules.Do.REMOVE) button("Get " + app.name + " again", false, 10, () -> go(Rules.Do.STORE, app.id));
+        button("I did it. Test " + app.name, s.button == null, 10, this::test);
+        link("Skip this one", 4, () -> { step++; showStep(); });
+    }
+    private void works() {
+        if (step >= 0 && step < steps.size()) note(app.name + ": works again after: " + steps.get(step).title); else note(app.name + ": stayed open");
+        paint("day"); clear("works"); stage.setMood("sleeping"); stage.setMood("healthy"); stage.setLoads(Collections.<Stage.Load>emptyList());
+        text(step >= 0 ? app.name + " works again" : app.name + " works", 28, true, 4); text(step >= 0 ? "If other apps were closing too, try them now. The same fix may have helped them." : "It stayed open this time. If it closes again later, come back and test it.", 16, false, 8);
+        button("Test another app", true, 18, this::pick); button("Done", false, 10, this::home);
+    }
+    private void giveUp() {
+        paint("fog"); clear("giveup"); stage.setMood("tired"); stage.setLoads(Collections.<Stage.Load>emptyList());
+        text("I couldn't fix " + app.name, 27, true, 4); text(Rules.giveUp(app, facts), 16, false, 8);
+        button("Send what we tried to a friend", true, 18, this::share); button("Test another app", false, 10, this::pick); link("Done", 4, this::home);
+    }
+    private void home() { if (answer == null) start(); else showAnswer(); }
+    @SuppressWarnings("deprecation") @Override public void onBackPressed() {
+        switch (screen) { case "pick": case "works": case "giveup": home(); break; case "test": case "returned": case "step": pick(); break; case "answer": start(); break; default: super.onBackPressed(); }
+    }
+
+    // ---- opening the right place. LapDoc never changes anything itself.
+
+    private void go(Rules.Do act, String on) {
+        Uri it = on == null ? null : Uri.parse("package:" + on); List<Intent> ways = new ArrayList<>();
+        if (act == null) { ways.add(new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS, Uri.parse("package:" + getPackageName()))); ways.add(new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)); }
+        else switch (act) {
+            case STORAGE: ways.add(new Intent(Settings.ACTION_INTERNAL_STORAGE_SETTINGS)); break;
+            case STORE: ways.add(new Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=" + on)).setPackage("com.android.vending")); ways.add(new Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=" + on))); ways.add(new Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=" + on))); break;
+            case APP_INFO: ways.add(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, it)); break;
+            case CLOCK: ways.add(new Intent(Settings.ACTION_DATE_SETTINGS)); break;
+            case UPDATE: ways.add(new Intent("android.settings.SYSTEM_UPDATE_SETTINGS")); ways.add(new Intent(Settings.ACTION_DEVICE_INFO_SETTINGS)); break;
+            case DEVELOPER: ways.add(new Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)); break;
+            case BATTERY: ways.add(new Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS)); break;
+            case REMOVE: ways.add(new Intent(Intent.ACTION_DELETE, it)); break;
+            case TEST_APP: for (Facts.App a : facts.apps) if (a.id.equals(on)) { choose(a); return; } return;
+            default: return;
+        }
+        if (act != Rules.Do.REMOVE) ways.add(new Intent(Settings.ACTION_SETTINGS));
+        for (Intent i : ways) try { startActivity(i); return; } catch (Exception next) { }
+        say("I couldn't open that. Look for it in Settings.");
+    }
+    private void say(String s) { android.widget.Toast.makeText(this, s, android.widget.Toast.LENGTH_LONG).show(); }
+}
