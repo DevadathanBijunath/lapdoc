@@ -44,6 +44,7 @@ public final class RulesTest {
         test("fewer ads only where Android can do it", () -> { Facts f = good(); boolean on = false; for (Rules.Step x : Rules.faster(f)) on |= x.act == Rules.Do.FEWER_ADS; yes(on, "14"); f.sdk = 23; for (Rules.Step x : Rules.faster(f)) yes(x.act != Rules.Do.FEWER_ADS && x.act != Rules.Do.MOTION, x.title); });
         test("the ad tip says what it can't do and who sees what", () -> { for (Rules.Step x : Rules.faster(good())) if (x.act == Rules.Do.FEWER_ADS) for (String w : new String[]{"YouTube", "AdGuard", "will be able to see", "Automatic"}) yes(x.text.contains(w), w); });
         test("faster starts with what is really wrong", () -> { Facts f = good(); is(Rules.faster(f).get(0).title, "See fewer ads"); f.free = 300 * Rules.MB; f.saver = true; is(Rules.faster(f).get(0).act, "STORAGE"); is(Rules.faster(f).get(1).act, "BATTERY"); });
+        test("background tip protects messages and alarms", () -> { boolean on = false; for (Rules.Step x : Rules.faster(good())) if (x.act == Rules.Do.BACKGROUND) { on = true; yes(x.text.contains("messaging and alarm"), x.text); } yes(on, "missing"); });
         test("sizes", () -> { is(Rules.size(200 * Rules.MB), "200 MB"); is(Rules.size(1500 * Rules.MB), "1.5 GB"); is(Rules.memory(1900L * 1048576), "2 GB"); });
         System.out.println(tests + " tests, " + failed + " failed"); System.exit(failed == 0 ? 0 : 1);
     }

@@ -10,7 +10,7 @@ final class Rules {
     static final long GB = 1000L * 1000 * 1000, MB = 1000L * 1000, DAY = 86400000L;      // phones count storage this way
     static final int PROBLEM = 40;
     enum Sure { MAYBE, LIKELY, SURE }
-    enum Do { NONE, STORAGE, STORE, APP_INFO, CLOCK, UPDATE, DEVELOPER, BATTERY, TEST_APP, REMOVE, FEWER_ADS, MOTION }
+    enum Do { NONE, STORAGE, STORE, APP_INFO, CLOCK, UPDATE, DEVELOPER, BATTERY, TEST_APP, REMOVE, FEWER_ADS, MOTION, BACKGROUND }
 
     static final class Finding {
         final String cause, title, why; final int weight; final Sure sure; final Do act; final String on, button;
@@ -118,9 +118,11 @@ final class Rules {
         if (f.sdk >= 28) s.add(new Step("See fewer ads", "Android can stop many ads in games, apps and websites, so there is less to load. It won't stop ads in YouTube, Instagram or Facebook.\n\nI'll copy an address for you. In the next screen, find \"Private DNS\". It may be under more connection settings. Choose the provider hostname and paste it.\n\nThe address belongs to AdGuard, a company that blocks ads. It will be able to see which sites and services your phone looks up. If something stops working, set it back to Automatic.", Do.FEWER_ADS, null, "Copy it and open settings"));
         else if (f.sdk > 0) s.add(new Step("See fewer ads", "This Android has no setting for it. A web browser that blocks ads can still help on websites, if the Play Store has one that works on this phone.", Do.NONE, null, null));
         if (f.sdk >= 28) s.add(new Step("Turn off moving effects", "Screens then open at once instead of sliding in. The phone feels quicker. In the next screen, look for \"Remove animations\".", Do.MOTION, null, "Open accessibility settings"));
+        if (f.sdk >= 28) s.add(new Step("Stop apps working in the background", "Apps you rarely open can still use memory and battery. In the next screen, look for \"Background usage limits\" or \"App battery usage\", and restrict those apps. Leave messaging and alarm apps alone, or their alerts may come late.", Do.BACKGROUND, null, "Open battery settings"));
+        s.add(new Step("If a game stutters", "Open the game's own settings. Set the graphics to low and the frame rate to 30. Close other apps first, and don't play while charging: a hot phone slows itself down.", Do.NONE, null, null));
         if (f.memory != null && f.memory <= 3300 * MB) s.add(new Step("Use smaller apps", "This phone has " + memory(f.memory) + " of memory. Look for \"Lite\" or \"Go\" versions in the Play Store, or use the website instead of the app.", Do.NONE, null, null));
         if (f.daysOn >= 5) s.add(new Step("Restart it", "It has been on for " + (int) f.daysOn + " days. Hold the power button and choose Restart.", Do.NONE, null, null));
-        s.add(new Step("Remove apps you don't use", "Some keep working in the background. Drag big ones off the bunny's head on the first page, or remove them in Settings.", Do.STORAGE, null, "Open storage"));
+        s.add(new Step("Remove apps you don't use", "They take up space, and some keep running. Drag big ones off the bunny's head on the first page, or remove them in Settings.", Do.STORAGE, null, "Open storage"));
         s.add(new Step("Skip the \"booster\" apps", "Apps that promise to clean memory rarely help, and many show ads themselves. Android looks after memory on its own.", Do.NONE, null, null));
         return s;
     }

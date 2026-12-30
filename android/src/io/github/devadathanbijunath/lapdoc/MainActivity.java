@@ -284,6 +284,7 @@ public final class MainActivity extends Activity {
                 ((android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(android.content.ClipData.newPlainText("Private DNS", Rules.AD_ADDRESS)); say("Copied: " + Rules.AD_ADDRESS);
                 ways.add(new Intent(Settings.ACTION_WIRELESS_SETTINGS)); break;
             case MOTION: ways.add(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)); break;
+            case BACKGROUND: ways.add(new Intent(Intent.ACTION_POWER_USAGE_SUMMARY)); break;
             case REMOVE: ways.add(new Intent(Intent.ACTION_DELETE, it)); break;
             case TEST_APP: for (Facts.App a : facts.apps) if (a.id.equals(on)) { choose(a); return; } return;
             default: return;
