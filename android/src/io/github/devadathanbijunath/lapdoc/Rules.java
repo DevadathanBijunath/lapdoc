@@ -10,7 +10,7 @@ final class Rules {
     static final long GB = 1000L * 1000 * 1000, MB = 1000L * 1000, DAY = 86400000L;      // phones count storage this way
     static final int PROBLEM = 40;
     enum Sure { MAYBE, LIKELY, SURE }
-    enum Do { NONE, STORAGE, STORE, APP_INFO, CLOCK, UPDATE, DEVELOPER, BATTERY, TEST_APP, REMOVE }
+    enum Do { NONE, STORAGE, STORE, APP_INFO, CLOCK, UPDATE, DEVELOPER, BATTERY, TEST_APP, REMOVE, FEWER_ADS, MOTION }
 
     static final class Finding {
         final String cause, title, why; final int weight; final Sure sure; final Do act; final String on, button;
@@ -107,6 +107,21 @@ final class Rules {
         for (Finding x : causes) if (x.cause.equals("webOld")) s.add(new Step("Update WebView", x.why, x.act, x.on, x.button));
         s.add(new Step("Clear its cache", "On the next screen, choose Storage, then \"Clear cache\". That only removes temporary files. Don't choose \"Clear storage\" or \"Clear data\": that removes what you saved in the app.", Do.APP_INFO, p.id, "Open its settings"));
         if (p.removable) s.add(new Step("Remove it and install it again", "Removing " + p.name + " also deletes what it saved on this phone. Make sure you can sign in again, or that you don't need what's in it.", Do.REMOVE, p.id, "Remove " + p.name));
+        return s;
+    }
+    static final String AD_ADDRESS = "dns.adguard-dns.com";
+    /** Things that really can make a phone feel faster. No "boosters", and nothing that isn't there to switch off. */
+    static List<Step> faster(Facts f) {
+        List<Step> s = new ArrayList<>();
+        if (f.free != null && f.total != null && (f.storageLow || f.free < 3 * GB && f.free < f.total / 10)) s.add(new Step("Make some room", "Only " + size(f.free) + " is free. A nearly full phone gets slow. Start with videos and apps you don't use.", Do.STORAGE, null, "See what takes up space"));
+        if (f.saver) s.add(new Step("Turn off battery saver", "It slows the phone down on purpose. Keep it for when the battery is low.", Do.BATTERY, null, "Open battery settings"));
+        if (f.sdk >= 28) s.add(new Step("See fewer ads", "Android can stop many ads in games, apps and websites, so there is less to load. It won't stop ads in YouTube, Instagram or Facebook.\n\nI'll copy an address for you. In the next screen, find \"Private DNS\". It may be under more connection settings. Choose the provider hostname and paste it.\n\nThe address belongs to AdGuard, a company that blocks ads. It will be able to see which sites and services your phone looks up. If something stops working, set it back to Automatic.", Do.FEWER_ADS, null, "Copy it and open settings"));
+        else if (f.sdk > 0) s.add(new Step("See fewer ads", "This Android has no setting for it. A web browser that blocks ads can still help on websites, if the Play Store has one that works on this phone.", Do.NONE, null, null));
+        if (f.sdk >= 28) s.add(new Step("Turn off moving effects", "Screens then open at once instead of sliding in. The phone feels quicker. In the next screen, look for \"Remove animations\".", Do.MOTION, null, "Open accessibility settings"));
+        if (f.memory != null && f.memory <= 3300 * MB) s.add(new Step("Use smaller apps", "This phone has " + memory(f.memory) + " of memory. Look for \"Lite\" or \"Go\" versions in the Play Store, or use the website instead of the app.", Do.NONE, null, null));
+        if (f.daysOn >= 5) s.add(new Step("Restart it", "It has been on for " + (int) f.daysOn + " days. Hold the power button and choose Restart.", Do.NONE, null, null));
+        s.add(new Step("Remove apps you don't use", "Some keep working in the background. Drag big ones off the bunny's head on the first page, or remove them in Settings.", Do.STORAGE, null, "Open storage"));
+        s.add(new Step("Skip the \"booster\" apps", "Apps that promise to clean memory rarely help, and many show ads themselves. Android looks after memory on its own.", Do.NONE, null, null));
         return s;
     }
     static String giveUp(Facts.App p, Facts f) {

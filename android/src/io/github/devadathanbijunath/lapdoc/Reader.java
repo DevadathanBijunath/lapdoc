@@ -36,10 +36,11 @@ import java.util.concurrent.TimeUnit;
 /** Reads the phone. Changes nothing. Each part may fail by itself, and then stays unknown. */
 final class Reader {
     private Reader() { }
+    interface Told { void done(int part); }      // 0 storage and memory, 1 Google and WebView, 2 apps
     interface Part { void read() throws Exception; }
     private static void part(Part p) { try { p.read(); } catch (Throwable unknown) { } }
 
-    static Facts read(Context c, long built) {
+    static Facts read(Context c, long built, Told told) {
         Facts f = new Facts(); PackageManager pm = c.getPackageManager();
         String brand = Build.MANUFACTURER == null ? "" : Build.MANUFACTURER, model = Build.MODEL == null ? "" : Build.MODEL;
         f.model = model.toLowerCase(Locale.US).startsWith(brand.toLowerCase(Locale.US)) || brand.isEmpty() ? model : Character.toUpperCase(brand.charAt(0)) + brand.substring(1) + " " + model;
@@ -62,11 +63,14 @@ final class Reader {
         part(() -> { if (f.sdk >= 29) f.thermal = power.getCurrentThermalStatus(); });
         part(() -> f.forgetsApps = Settings.Global.getInt(c.getContentResolver(), Settings.Global.ALWAYS_FINISH_ACTIVITIES, 0) != 0);
 
+        told.done(0);
         part(() -> google(f, pm));
         web(c, f, pm);
+        told.done(1);
         part(() -> f.canSeeUse = canSeeUse(c));
         part(() -> apps(c, f, pm));
         Runtime.getRuntime().gc();      // reading every app's name opens every app's file; let go of them
+        told.done(2);
         return f;
     }
 
