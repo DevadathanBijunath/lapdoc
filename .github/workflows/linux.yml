@@ -21,7 +21,7 @@ jobs:
       - run: |
           sudo loginctl enable-linger "$USER"; sleep 2
           export XDG_RUNTIME_DIR=/run/user/$(id -u); export DBUS_SESSION_BUS_ADDRESS=unix:path=$XDG_RUNTIME_DIR/bus
-          MODES='as-is other' LAPDOC=lapdoc linux/test/on-linux.sh ${{ matrix.part }}
+          LAPDOC=lapdoc linux/test/on-linux.sh ${{ matrix.part }}
       - uses: actions/upload-artifact@v5
         if: always()
         with:

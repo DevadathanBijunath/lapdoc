@@ -49,7 +49,8 @@ function open(app, folders, example, measuring) {
   words.add_script(WebKit.UserScript.new(BRIDGE, WebKit.UserContentInjectedFrames.TOP_FRAME, WebKit.UserScriptInjectionTime.START, null, null))
   words.register_script_message_handler('lapdoc', null)
   const view = new WebKit.WebView({ web_context: context, network_session: WebKit.NetworkSession.new_ephemeral(), user_content_manager: words, vexpand: true, hexpand: true,
-    settings: new WebKit.Settings({ enable_developer_extras: false, enable_webgl: false, enable_webrtc: false, enable_media: false, enable_html5_database: false, enable_html5_local_storage: false, enable_back_forward_navigation_gestures: false }) })
+    // The bunny is drawn by the processor anyway. Leaving the graphics layer out made it five to seven times cheaper on a computer without a graphics chip.
+    settings: new WebKit.Settings({ hardware_acceleration_policy: WebKit.HardwareAccelerationPolicy.NEVER, enable_developer_extras: false, enable_webgl: false, enable_webrtc: false, enable_media: false, enable_html5_database: false, enable_html5_local_storage: false, enable_back_forward_navigation_gestures: false }) })
   const c = new Gdk.RGBA(); c.parse('#24326c'); view.set_background_color(c)
   view.set_size_request(880, 560); win.set_child(view)
   view.connect('context-menu', () => true)

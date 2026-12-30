@@ -41,13 +41,9 @@ echo "LapDoc and its helpers, share of one processor at rest:"; top -b -n 2 -d 5
 check "still running" kill -0 $pid; check "nothing went wrong inside" bash -c "! grep -E 'page:|check:|close:|JS ERROR' $shots/real.log"; end $pid; cat "$shots/real.log"; end $app
 fi
 if [ $part = cost ]; then      # share of one processor, while asleep and while a very sick bunny carries five things
-  for how in ${MODES:-as-is}; do
-    if [ $how = other ]; then sudo sed -i 's/enable_webgl: false,/enable_webgl: false, hardware_acceleration_policy: WebKit.HardwareAccelerationPolicy.NEVER,/' /usr/share/lapdoc/src/window.mjs; fi
-    for what in asleep still; do
-      ${LAPDOC:-linux/lapdoc} --example memory --measure $what > "$shots/cost.log" 2>&1 & pid=$!; sleep 13
-      echo "cost  $how, $what: $(top -b -n 2 -d 8 -w 200 | awk '/^top/{n++} n==2 && /gjs|WebKitW/{c+=$9; m+=$6} END{print c "%, " int(m/1024) " MB with shared parts"}')"; end $pid
-    done
-  done
+  cost() { echo "cost  $1: $(top -b -n 2 -d 8 -w 200 -p "$(pgrep -d, -f 'share/lapdoc/lapdoc|WebKitWebProcess')" | awk '/^top/{n++} n==2 && /gjs|WebKitW/{c+=$9; m+=$6} END{print c "%, " int(m/1024) " MB with shared parts"}')"; }
+  for what in asleep still busy; do ${LAPDOC:-linux/lapdoc} --example memory --measure $what > "$shots/cost.log" 2>&1 & pid=$!; sleep 13; cost $what; end $pid; done
+  ${LAPDOC:-linux/lapdoc} --example memory > "$shots/cost.log" 2>&1 & pid=$!; sleep 6; xdotool key Return; sleep 8; cost "in front"; dummy plain; sleep 2; cost "another app in front"; kill $pid; pkill -f test/dummy.mjs
 fi
 for p in "${mine[@]}"; do kill $p; done; wait 2>/dev/null
 fi
