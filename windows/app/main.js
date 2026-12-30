@@ -1,5 +1,5 @@
 // The window: what is on screen, the bunny's clock, and touch.
-// It can only ask the Windows side for a few named things: check, close, open, icons, save.
+// It can only ask the program around it for a few named things: check, close, open, icons, save.
 'use strict'
 const $ = (s, at = document) => at.querySelector(s), native = window.chrome && window.chrome.webview, send = m => native && native.postMessage(m)
 const options = new URLSearchParams(location.search), exampleName = Rules.EXAMPLES.includes(options.get('example')) ? options.get('example') : native ? null : 'memory'
@@ -111,6 +111,7 @@ let question = null
 function ask(fix, thing) {
   question = { fix, thing }
   $('#ask h2').textContent = fix.title; $('#ask p').textContent = fix.explanation; $('#ask .main').textContent = fix.title
+  $('#ask .main').hidden = fix.action === 'advice'; $('#ask .quiet').textContent = fix.action === 'advice' ? 'OK' : 'Not now'      // some apps can't be asked, only pointed at
   $('#ask').showModal(); $('#ask .quiet').focus()
 }
 $('#ask').addEventListener('click', e => { if (e.target.value) $('#ask').close(e.target.value) })
@@ -135,7 +136,7 @@ function closed(id, how, because) {
   if (how === 'closed') { pile.remove(id); if (!bunny.calm) bunny.poke(); say('Closed. Checking again…'); setTimeout(() => check(because || `${name} has closed, so I checked again.`), 1600) }
   else {
     pile.putBack(id)
-    say(how === 'background' ? `${name} closed its window but is still running in the background. You may find it near the clock.` : how === 'refused' ? `Windows didn't let me ask ${name}. Try closing it yourself.` : how === 'gone' ? `${name} isn't open any more.` : `${name} is still open. It may be asking you to save something.`)
+    say(how === 'background' ? `${name} closed its window but is still running in the background. ${Rules.words.background}`.trim() : how === 'refused' ? Rules.words.refused(name) : how === 'gone' ? `${name} isn't open any more.` : `${name} is still open. It may be asking you to save something.`)
   }
   stir()
 }
@@ -209,7 +210,7 @@ function show() {
 const start = () => el('section', 'start', el('h1', '', 'Why is my PC slow?'), el('p', '', "I'll watch it for a few seconds and tell you the main reason, in plain words."), button('Check my PC', 'main', () => check()), el('small', '', 'Nothing is changed, and nothing leaves this PC.'))
 function looking() {
   const line = s => el('div', 'line', s, el('b', ''))
-  return el('section', 'live', el('h1', '', reason ? 'Checking again…' : 'Looking around…'), line('Processor'), el('canvas'), line('Moving between memory and disk'), el('canvas'), el('div', 'facts'))
+  return el('section', 'live', el('h1', '', reason ? 'Checking again…' : 'Looking around…'), line('Processor'), el('canvas'), line(Rules.words.moving), el('canvas'), el('div', 'facts'))
 }
 // One headline, one short reason, one button. Everything else opens on a click.
 function result(d) {
@@ -230,7 +231,7 @@ function result(d) {
   const links = el('div', 'links', opener('Details', '', small, 'd', () => links))
   if (acts) links.append(button('Check again', 'link', () => check()))
   links.append(key(button('Save as image…', 'link', share), 's')); s.append(links, small)
-  if (d.pile.some(l => l.kind === 'app')) s.append(el('p', 'hint', "Drag an app off to close it. I'll ask first."))
+  if (d.pile.some(l => l.fix.action === 'close')) s.append(el('p', 'hint', "Drag an app off to close it. I'll ask first."))
   return s
 }
 // Only here, and only on a click: never as a reminder. The browser opens it, not LapDoc.
@@ -269,7 +270,7 @@ $('#share').addEventListener('click', e => {
   if (e.target.value === 'save') { send({ do: 'save', png: $('#card').toDataURL('image/png').split(',')[1] }); $('#share').close() }
 })
 
-// ---- the Windows side
+// ---- the program around the page, on Windows and Linux
 
 if (native) native.addEventListener('message', e => {
   const m = e.data

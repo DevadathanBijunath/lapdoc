@@ -1,0 +1,28 @@
+name: Linux
+on:
+  push:
+    branches: [linux]
+permissions:
+  contents: read
+jobs:
+  ubuntu:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: node windows/test/test.js && node linux/test/test.mjs
+      - run: linux/package.sh
+      - run: sudo apt-get update -q && sudo apt-get install -qy --no-install-recommends ./linux/build/lapdoc_*_all.deb xvfb openbox xdotool imagemagick weston adwaita-icon-theme fonts-cantarell
+      - run: sysctl kernel.apparmor_restrict_unprivileged_userns || true
+      - run: |
+          sudo loginctl enable-linger "$USER"; sleep 2
+          export XDG_RUNTIME_DIR=/run/user/$(id -u); export DBUS_SESSION_BUS_ADDRESS=unix:path=$XDG_RUNTIME_DIR/bus
+          LAPDOC=lapdoc linux/test/on-linux.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ubuntu
+          path: |
+            linux/build/shots
+            linux/build/*.deb
+            linux/build/*.tar.gz
