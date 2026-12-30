@@ -13,7 +13,7 @@ const base = path => path.slice(path.lastIndexOf('/') + 1)
 /// Every installed app, by .desktop name, by window class and by program.
 export function installed() {
   const byId = new Map(), byClass = new Map(), byProgram = new Map()
-  for (const info of DesktopAppInfo.get_all()) {
+  for (const info of Gio.AppInfo.get_all()) {
     const id = (info.get_id() || '').replace(/\.desktop$/, ''); if (!id) continue
     byId.set(id.toLowerCase(), info)
     const wm = info.get_startup_wm_class(); if (wm) byClass.set(wm.toLowerCase(), info)

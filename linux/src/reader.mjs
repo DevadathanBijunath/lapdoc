@@ -15,6 +15,9 @@ export const pause = ms => new Promise(done => GLib.timeout_add(GLib.PRIORITY_DE
 const PAGE = read('/proc/self/smaps', t => { const m = t.match(/^KernelPageSize:\s+(\d+) kB/m); return m && +m[1] * 1024 }) || 4096
 const me = +(link('/proc/self') || 0), TICKS = 100      // the kernel always reports in hundredths of a second
 
+/// Ubuntu 24.04 and later stop the web view's sandbox, unless the app was installed with a permission for it.
+export const sandboxBlocked = () => read('/proc/sys/kernel/apparmor_restrict_unprivileged_userns', t => t.trim()) === '1' && /^unconfined\s*$/.test((text('/proc/self/attr/current') || '').replace(/\0/g, ''))
+
 /// Watches for six seconds and calls `beat` thirty times on the way. Returns the readings, and the apps behind them.
 export async function measure(beat) {
   const began = GLib.get_monotonic_time(), before = processes(), cpu0 = read('/proc/stat', P.cpu), hot0 = heldBack(), wait0 = read('/proc/pressure/memory', P.waited)

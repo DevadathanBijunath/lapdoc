@@ -6,6 +6,7 @@ import Gtk from 'gi://Gtk?version=4.0'
 import WebKit from 'gi://WebKit?version=6.0'
 import { measure, close } from './reader.mjs'
 import { openPlace, installed } from './desktop.mjs'
+import { sandboxBlocked } from './reader.mjs'
 
 const HOME = 'lapdoc://app/'      // never leaves the PC: it is only the folder with the page
 const TYPES = { html: 'text/html', css: 'text/css', js: 'text/javascript' }
@@ -17,8 +18,14 @@ const SKIES = { night: ['#24326c', '#fff'], day: ['#bbd8f4', '#1e2b5c'], fever: 
 
 export function run(folders, { example, measuring }) {
   const app = new Gtk.Application({ application_id: 'io.github.devadathanbijunath.LapDoc', flags: example || measuring ? Gio.ApplicationFlags.NON_UNIQUE : Gio.ApplicationFlags.DEFAULT_FLAGS })
-  app.connect('activate', () => { if (app.active_window) app.active_window.present(); else open(app, folders, example, measuring) })
+  app.connect('activate', () => { if (app.active_window) app.active_window.present(); else if (sandboxBlocked()) sorry(app); else open(app, folders, example, measuring) })
   return app.run([])
+}
+
+/// Better a plain sentence than a crash.
+function sorry(app) {
+  const words = new Gtk.Label({ label: 'This system only lets installed apps show their page safely.\n\nPlease install LapDoc from its .deb file instead.', wrap: true, justify: Gtk.Justification.CENTER, margin_start: 32, margin_end: 32, margin_top: 32, margin_bottom: 32 })
+  new Gtk.ApplicationWindow({ application: app, title: 'LapDoc', default_width: 420, child: words }).present()
 }
 
 function open(app, folders, example, measuring) {
@@ -26,7 +33,7 @@ function open(app, folders, example, measuring) {
   win.set_titlebar(title); win.add_css_class('lapdoc')
   Gtk.StyleContext.add_provider_for_display(win.get_display(), paint, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
   // The title bar takes the colour of the sky.
-  const sky = name => { const [back, ink] = SKIES[name] || SKIES.night, css = `window.lapdoc, window.lapdoc headerbar { background: ${back}; color: ${ink}; box-shadow: none; border: none }`; if (paint.load_from_string) paint.load_from_string(css); else paint.load_from_data(css, -1) }
+  const sky = name => { const [back, ink] = SKIES[name] || SKIES.night, css = `window.lapdoc, window.lapdoc headerbar { background: ${back}; color: ${ink}; box-shadow: none; border: none; }`; if (paint.load_from_string) paint.load_from_string(css); else paint.load_from_data(css, -1) }
   sky('night')
 
   const context = new WebKit.WebContext()

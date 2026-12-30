@@ -18,6 +18,24 @@ Keywords=slow;memory;processor;bunny;
 StartupNotify=true
 StartupWMClass=$id
 D
+cp apparmor "$root/usr/share/lapdoc/apparmor"
+cat > "$root/DEBIAN/postinst" <<'D'
+#!/bin/sh
+set -e
+if [ "$1" = configure ] && [ -e /etc/apparmor.d/abi/4.0 ]; then
+  cp /usr/share/lapdoc/apparmor /etc/apparmor.d/lapdoc
+  if command -v apparmor_parser >/dev/null && [ -d /sys/kernel/security/apparmor ]; then apparmor_parser -r /etc/apparmor.d/lapdoc || true; fi
+fi
+D
+cat > "$root/DEBIAN/prerm" <<'D'
+#!/bin/sh
+set -e
+if [ "$1" = remove ] && [ -e /etc/apparmor.d/lapdoc ]; then
+  if command -v apparmor_parser >/dev/null; then apparmor_parser -R /etc/apparmor.d/lapdoc 2>/dev/null || true; fi
+  rm -f /etc/apparmor.d/lapdoc
+fi
+D
+chmod 755 "$root/DEBIAN/postinst" "$root/DEBIAN/prerm"
 cat > "$root/DEBIAN/control" <<D
 Package: lapdoc
 Version: $version

@@ -1,0 +1,7 @@
+# LapDoc's page runs inside WebKit's sandbox, which needs "user namespaces". Ubuntu 24.04 and later only allow those by name.
+# This allows it for LapDoc and nothing else, the way Ubuntu does for its own web browser.
+abi <abi/4.0>,
+include <tunables/global>
+profile lapdoc /usr/bin/lapdoc flags=(unconfined) {
+  userns,
+}
