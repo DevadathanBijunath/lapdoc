@@ -48,7 +48,7 @@ jobs:
     steps:
       - run: |
           if command -v dnf; then dnf install -qy git nodejs gjs gtk4 webkitgtk6.0 xorg-x11-server-Xvfb openbox xdotool ImageMagick procps-ng dbus-daemon adwaita-icon-theme bubblewrap
-          else apt-get update -q; apt-get install -qy --no-install-recommends git nodejs gjs gir1.2-gtk-4.0 gir1.2-webkit-6.0 xvfb openbox xdotool imagemagick procps dbus adwaita-icon-theme bubblewrap dpkg-dev; fi
+          else apt-get update -q; apt-get install -qy --no-install-recommends ca-certificates git nodejs gjs gir1.2-gtk-4.0 gir1.2-webkit-6.0 xvfb openbox xdotool imagemagick procps dbus adwaita-icon-theme bubblewrap dpkg-dev; fi
       - uses: actions/checkout@v5
       - run: gjs --version; node linux/test/test.mjs | tail -1; dbus-run-session linux/test/on-linux.sh ${{ matrix.part }}
         shell: bash

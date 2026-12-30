@@ -1,6 +1,6 @@
 # The Linux version
 
-**Not released yet.** So far it has only been tried on GitHub's Ubuntu 24.04 computers, never on a laptop somebody uses.
+**Not released yet.** So far it has only been tried on stand-in screens on GitHub's computers, never on a laptop somebody uses.
 
 The same idea as on the Mac and Windows: one button, one plain answer, the bunny under the apps that use most, and one safe thing to try. It is written with GTK 4 and JavaScript, and shares its page, bunny and rules with the Windows version.
 
@@ -43,6 +43,19 @@ Ubuntu 24.04 and later stop the web view's safety sandbox unless an app is allow
 
 The limits are judgement calls. They are all in `windows/app/rules.js`.
 
+## What it costs to run
+
+Measured on GitHub's Ubuntu 24.04 computers, which have no graphics chip, as a share of one processor:
+
+| | Share of one processor |
+|---|---|
+| Bunny asleep, waiting | about 10 to 15% |
+| Very sick, five things on its head | about 20% |
+| Jumping again and again | about 40% |
+| Another app in front | about 0% |
+
+It uses up to 400 MB of memory, nearly all of it for the web view and shared with other apps in part.
+
 ## Tests
 
-`node linux/test/test.mjs` tests the parts that need no Linux. `linux/test/on-linux.sh` opens the real window on a stand-in screen, drags a stand-in app off the bunny and checks that it closed. GitHub runs both for every change.
+`node linux/test/test.mjs` tests the parts that need no Linux. `linux/test/on-linux.sh` opens the real window on a stand-in screen, drags a stand-in app off the bunny and checks that it closed. GitHub runs both for every change, on Ubuntu, Fedora and Debian.
