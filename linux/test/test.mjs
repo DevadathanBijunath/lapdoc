@@ -2,7 +2,9 @@
 import * as P from '../src/parse.mjs'
 import { createRequire } from 'node:module'
 globalThis.LapDocOS = 'linux'
-const R = createRequire(import.meta.url)('../../windows/app/rules.js'), { GiB, MiB } = R
+const require = createRequire(import.meta.url)
+for (const file of ['words', 'rules', 'answer', 'examples']) require(`../../windows/app/${file}.js`)
+const R = globalThis.Rules, { GiB, MiB } = R
 let tests = 0, failed = 0
 const test = (name, f) => { tests++; try { f(); console.log('ok  ' + name) } catch (e) { failed++; console.log('FAILED  ' + name + '\n      ' + e.message) } }
 const is = (a, b) => { if (JSON.stringify(a) !== JSON.stringify(b)) throw Error(`got ${JSON.stringify(a)}, wanted ${JSON.stringify(b)}`) }

@@ -1,7 +1,8 @@
 // node windows/test/test.js
 'use strict'
 require('../../bunny/bunny.js'); require('../app/pile.js')
-const R = require('../app/rules.js'), { GiB, MiB } = R, golden = require('../../Tests/DiagnosisTests/golden.json')
+for (const file of ['words', 'rules', 'answer', 'examples']) require(`../app/${file}.js`)
+const R = globalThis.Rules, { GiB, MiB } = R, golden = require('../../Tests/DiagnosisTests/golden.json')
 let tests = 0, failed = 0
 const test = (name, f) => { tests++; try { f(); console.log('ok  ' + name) } catch (e) { failed++; console.log('FAILED  ' + name + '\n      ' + e.message) } }
 const is = (a, b, why = '') => { if (JSON.stringify(a) !== JSON.stringify(b)) throw Error(`${why} got ${JSON.stringify(a)}, wanted ${JSON.stringify(b)}`) }
