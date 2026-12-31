@@ -117,9 +117,11 @@ Add `--json` to see the raw readings, or `--card result.png` to save the picture
 - It cannot see a slow internet connection or a failing disk.
 - It cannot read the Login Items list, so it may count too few startup helpers.
 - Safari's page processes belong to macOS, not to Safari, so Safari's memory is undercounted.
-- The limits it uses are judgement calls. They are all in `Sources/Diagnosis/Diagnoser.swift`.
+- The limits it uses are judgement calls. They are in `Sources/Diagnosis/Diagnoser.swift` and `Rules.swift`.
 
 ## How it is built
+
+New to the code? [How LapDoc works](docs/how-it-works.md) follows one check from the button to the answer, and shows how to add your own.
 
 - `Sources/Diagnosis`: the rules. No system calls, so tests can use made-up readings.
 - `Sources/SystemReader`: reads the Mac. Changes nothing.

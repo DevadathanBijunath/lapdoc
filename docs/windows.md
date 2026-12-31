@@ -26,7 +26,8 @@ The rules and the pile have tests that need [Node](https://nodejs.org): `node wi
 
 ## How it is built
 
-- `windows/app`: the page. `rules.js` turns readings into an answer, `pile.js` is the physics, `draw.js` the drawing, `main.js` the rest. The bunny is `bunny/bunny.js`.
+- [How LapDoc works](how-it-works.md) follows one check through all the files.
+- `windows/app`: the page. `main.js` runs a check, `rules.js` turns readings into an answer, `page.js` shows the words, `pile.js` is the physics and `draw.js` the drawing. The bunny is `bunny/bunny.js`.
 - `windows/src`: a small C# program that owns the window, reads the PC and asks apps to close. The page can only ask it for a few named things, and can only close an app that was in the last check.
 
 ## Where the numbers come from
