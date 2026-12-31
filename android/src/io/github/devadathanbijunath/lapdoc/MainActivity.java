@@ -284,6 +284,10 @@ public final class MainActivity extends Activity {
                 ((android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(android.content.ClipData.newPlainText("Private DNS", Rules.AD_ADDRESS)); say("Copied: " + Rules.AD_ADDRESS);
                 ways.add(new Intent(Settings.ACTION_WIRELESS_SETTINGS)); break;
             case MOTION: ways.add(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)); break;
+            case LIMIT:      // the hidden menu, or the page where it is switched on
+                if (Settings.Global.getInt(getContentResolver(), Settings.Global.DEVELOPMENT_SETTINGS_ENABLED, 0) == 1) ways.add(new Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS));
+                ways.add(new Intent(Settings.ACTION_DEVICE_INFO_SETTINGS)); break;
+            case SETTINGS: ways.add(new Intent(Settings.ACTION_SETTINGS)); break;
             case BACKGROUND: ways.add(new Intent(Intent.ACTION_POWER_USAGE_SUMMARY)); break;
             case REMOVE: ways.add(new Intent(Intent.ACTION_DELETE, it)); break;
             case TEST_APP: for (Facts.App a : facts.apps) if (a.id.equals(on)) { choose(a); return; } return;
