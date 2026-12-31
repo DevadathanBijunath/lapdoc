@@ -32,7 +32,7 @@ chmod 755 "$app/files/bin/lapdoc"
 #   session-bus              ask an app to quit
 #   x11                      find open windows, and ask them to close
 #   the :ro folders          names and icons of apps, and what starts by itself. Only for reading.
-#   xdg-pictures             save the answer as a picture
+# Saving a picture needs none of these: the desktop's own save window gives LapDoc that one file.
 # There is no --share=network: this version can't reach the internet.
 flatpak build-finish "$app" --command=lapdoc \
   --share=ipc --socket=x11 --socket=wayland --device=dri \
@@ -43,8 +43,7 @@ flatpak build-finish "$app" --command=lapdoc \
   --filesystem=/var/lib/snapd/desktop:ro --filesystem=/snap:ro \
   --filesystem='~/.local/share/flatpak/exports:ro' --filesystem='~/.local/share/flatpak/app:ro' \
   --filesystem='~/.local/share/applications:ro' --filesystem='~/.local/share/icons:ro' \
-  --filesystem='~/.config/autostart:ro' \
-  --filesystem=xdg-pictures
+  --filesystem='~/.config/autostart:ro'
 flatpak build-export --arch=x86_64 flatpak/repo "$app" stable
 flatpak build-bundle --arch=x86_64 --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo \
   flatpak/repo downloads/LapDoc-Linux.flatpak $id stable

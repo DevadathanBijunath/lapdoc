@@ -42,7 +42,7 @@ $libs/gdk-pixbuf-2.0/gdk-pixbuf-query-loaders "$usr/lib/loaders/libpixbufloader-
 # The names follow https://github.com/AppImage/pkg2appimage/blob/master/excludelist
 own='ld-linux.*|libc|libm|libdl|libpthread|librt|libresolv|libutil|libstdc\+\+|libgcc_s'
 own+='|libX11|libX11-xcb|libxcb|libxcb-(dri2|dri3|present|sync|randr|xfixes)|libxshmfence'
-own+='|libwayland-(client|server)|libGL.*|libEGL|libOpenGL|libdrm.*|libgbm'
+own+='|libwayland-client|libGL.*|libEGL|libOpenGL|libdrm.*|libgbm'
 own+='|libfontconfig|libfreetype|libharfbuzz|libfribidi|libexpat|libz|libzstd|libuuid|libcom_err|libgpg-error'
 find "$usr/bin" "$usr/lib" -type f \( -perm -u+x -o -name '*.so*' \) -print0 |
   xargs -0 ldd 2>/dev/null > tools/ldd.txt || true

@@ -52,6 +52,9 @@ find_window() {
   eval "$(xdotool search --onlyvisible --name '^LapDoc$' getwindowgeometry --shell | head -5)"
 }
 
+# The colour of the sky in LapDoc's window. A question makes it darker.
+sky() { import -window root -crop "1x1+$((X + 40))+$((Y + 90))" -depth 8 txt:- | tail -1 | grep -o '#[0-9A-F]*'; }
+
 # The small window is only an apology.
 big_window() {
   find_window
@@ -92,22 +95,9 @@ try_window() {
   done
 }
 
-try_real() {
-  local app x y i saved
-  dummy plain
-  app=$pid
-  $lapdoc > "$shots/real.log" 2>&1 &
-  pid=$!
-  sleep 7
-  xdotool key Return
-  sleep 15                                     # the check, and the bunny has to land again
-  shot real
-  find_window
-  echo "window at $X,$Y ${WIDTH}x$HEIGHT"
-
-  # The dummy is alone on the bunny. Take hold of it and pull it away.
-  x=$((X + 203))
-  y=$((Y + ${GRAB:-440}))
+# Takes the thing off the bunny's head and drops it far away.
+drag_off() {
+  local x=$((X + 203)) y=$((Y + ${GRAB:-440})) i
   xdotool mousemove $x $y
   sleep .5
   xdotool mousedown 1
@@ -118,6 +108,35 @@ try_real() {
   shot dragging
   xdotool mouseup 1
   sleep 1.5
+}
+
+try_real() {
+  local app try calm saved
+  dummy plain
+  app=$pid
+  $lapdoc > "$shots/real.log" 2>&1 &
+  pid=$!
+  sleep 7
+  xdotool key Return
+  sleep 15                                     # the check, and the bunny has to land again
+  shot real
+  check "the window opens" big_window
+  if [ $bad = 1 ]; then
+    cat "$shots/real.log"
+    end $pid
+    end $app
+    return
+  fi
+  echo "window at $X,$Y ${WIDTH}x$HEIGHT"
+
+  # The dummy is alone on the bunny. Now and then the bunny hops, and then a hand can miss it.
+  calm=$(sky)
+  for try in 1 2 3; do
+    drag_off
+    [ "$(sky)" != "$calm" ] && break
+    echo "missed it, try $try"
+    sleep 2
+  done
   shot asking
   xdotool key Tab Return
   sleep 4
