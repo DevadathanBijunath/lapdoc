@@ -60,7 +60,7 @@ final class Rules {
         }
 
         for (Facts.App p : f.apps) if (p.opened >= 3 && p.closedAtOnce * 10 >= p.opened * 7)
-            all.add(new Finding("app:" + p.id, p.name + " seems to close straight away", "In the last week it was opened " + p.opened + " times and gone within 3 seconds " + p.closedAtOnce + " times.", 66, Sure.LIKELY, Do.TEST_APP, p.id, "Test " + p.name));
+            all.add(new Finding("app:" + p.id, "Does " + p.name + " close by itself?", "In the last week, " + p.closedAtOnce + " of the " + p.opened + " times it was opened, the home screen was back within 3 seconds. That's normal if you left it yourself. I can't tell the difference.", 34, Sure.MAYBE, Do.TEST_APP, p.id, "Test " + p.name));
         if (!f.canSeeUse) a.missing.add("Which apps close straight away");
 
         if (f.clockWrong) all.add(new Finding("clock", "The date is wrong", "Apps can't sign in or connect safely when the phone thinks it's another year.", 80, Sure.SURE, Do.CLOCK, null, "Fix the date")); else a.fine.add("Date");
@@ -148,4 +148,17 @@ final class Rules {
     }
     static String low(String s) { return s.startsWith("Google") || s.startsWith("Android") ? s : Character.toLowerCase(s.charAt(0)) + s.substring(1); }
     static String join(List<String> l) { StringBuilder s = new StringBuilder(); for (String x : l) s.append(s.length() == 0 ? x : ", " + low(x)); return s + "."; }
+
+    /** Counts how often an app was opened from the home screen, and how often the home screen was back within three seconds.
+     *  Pop-ups (a caller's name, a recorder's buttons) and hops from one app to another are short too, but they are not crashes. */
+    static final class Visits {
+        final java.util.Set<String> starts = new java.util.HashSet<>(), homes = new java.util.HashSet<>();     // "app/first screen", and the home screens
+        final java.util.Map<String, int[]> of = new java.util.HashMap<>();       // opened, closed at once
+        private String in; private long since; private boolean real;
+        void see(String id, String screen, long at) {
+            if (id == null || id.equals(in)) return;       // moving between an app's own screens counts as staying
+            if (real) { int[] v = of.get(in); if (v == null) of.put(in, v = new int[2]); v[0]++; if (homes.contains(id) && at - since < 3000) v[1]++; }
+            real = homes.contains(in) && !homes.contains(id) && starts.contains(id + "/" + screen); in = id; since = at;
+        }
+    }
 }

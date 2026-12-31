@@ -27,9 +27,8 @@ import android.provider.Settings;
 import android.webkit.WebView;
 import java.io.File;
 import java.util.Collections;
-import java.util.HashMap;
+import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
@@ -115,9 +114,12 @@ final class Reader {
     }
 
     private static void apps(Context c, Facts f, PackageManager pm) {
-        Map<String, int[]> visits = new HashMap<>();
+        List<ResolveInfo> all = pm.queryIntentActivities(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0);
+        Rules.Visits visits = new Rules.Visits();
+        for (ResolveInfo r : all) { visits.starts.add(r.activityInfo.packageName + "/" + r.activityInfo.name); if (r.activityInfo.targetActivity != null) visits.starts.add(r.activityInfo.packageName + "/" + r.activityInfo.targetActivity); }
+        for (ResolveInfo r : pm.queryIntentActivities(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0)) if (!r.activityInfo.packageName.equals("com.android.settings")) visits.homes.add(r.activityInfo.packageName);
         if (f.canSeeUse) part(() -> visits(c, visits));
-        for (ResolveInfo r : pm.queryIntentActivities(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)) {
+        for (ResolveInfo r : all) {
             ApplicationInfo i = r.activityInfo.applicationInfo; if (i.packageName.equals(c.getPackageName())) continue;
             boolean seen = false; for (Facts.App a : f.apps) if (a.id.equals(i.packageName)) seen = true;
             if (seen) continue;
@@ -127,7 +129,7 @@ final class Reader {
             part(() -> a.fromStore = fromStore(f.sdk, pm, i.packageName));
             a.bytes = size(i.sourceDir); if (i.splitSourceDirs != null) for (String s : i.splitSourceDirs) a.bytes += size(s);
             if (f.canSeeUse && f.sdk >= 26) part(() -> a.bytes = Math.max(a.bytes, fullSize(c, i)));
-            int[] v = visits.get(i.packageName); if (v != null) { a.opened = v[0]; a.closedAtOnce = v[1]; }
+            int[] v = visits.of.get(i.packageName); if (v != null) { a.opened = v[0]; a.closedAtOnce = v[1]; }
             f.apps.add(a);
         }
         Collections.sort(f.apps, (x, y) -> x.name.compareToIgnoreCase(y.name));
@@ -142,15 +144,10 @@ final class Reader {
         android.app.usage.StorageStats s = ((StorageStatsManager) c.getSystemService(Context.STORAGE_STATS_SERVICE)).queryStatsForPackage(i.storageUuid, i.packageName, Process.myUserHandle());
         return s.getAppBytes() + s.getDataBytes();
     }
-    /** How often each app was opened in the last week, and how often it was gone within three seconds. Moving between an app's own screens counts as staying. */
-    @SuppressWarnings("deprecation") private static void visits(Context c, Map<String, int[]> out) {
-        long now = System.currentTimeMillis(), since = 0; String in = null;
+    /** The last week's screens, in order. Rules.Visits decides which of them were an app closing by itself. */
+    @SuppressWarnings("deprecation") private static void visits(Context c, Rules.Visits out) {
+        long now = System.currentTimeMillis();
         UsageEvents all = ((UsageStatsManager) c.getSystemService(Context.USAGE_STATS_SERVICE)).queryEvents(now - 7 * Rules.DAY, now); UsageEvents.Event e = new UsageEvents.Event();
-        while (all.hasNextEvent()) {
-            all.getNextEvent(e); if (e.getEventType() != UsageEvents.Event.MOVE_TO_FOREGROUND) continue;
-            String id = e.getPackageName(); if (id.equals(in)) continue;
-            if (in != null) { int[] v = out.get(in); if (v == null) out.put(in, v = new int[2]); v[0]++; if (e.getTimeStamp() - since < 3000) v[1]++; }
-            in = id; since = e.getTimeStamp();
-        }
+        while (all.hasNextEvent()) { all.getNextEvent(e); if (e.getEventType() == UsageEvents.Event.MOVE_TO_FOREGROUND) out.see(e.getPackageName(), e.getClassName(), e.getTimeStamp()); }
     }
 }

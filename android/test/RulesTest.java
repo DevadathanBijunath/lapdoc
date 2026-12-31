@@ -28,8 +28,13 @@ public final class RulesTest {
         test("an old WebView is only a maybe", () -> { Rules.Finding x = find(with(f -> f.webUpdated = NOW - 800 * Rules.DAY), "webOld"); is(x.sure, "MAYBE"); yes(x.why.contains("2 years ago"), x.why); });
         test("old Android is said, never as certain", () -> { Rules.Answer a = with(f -> { f.sdk = 23; f.release = "6.0.1"; f.webMajor = 106; }); is(a.lead.cause, "android"); yes(a.why.contains("2015"), a.why); yes(a.doubt.contains("not certain"), a.doubt); });
         test("something fixable comes before old age", () -> is(with(f -> { f.sdk = 23; f.free = Rules.GB; f.memory = 1900 * Rules.MB; }).lead.cause, "storage"));
-        test("apps that close at once", () -> { Rules.Answer a = with(f -> { Facts.App p = app(x -> { x.opened = 6; x.closedAtOnce = 5; }); f.apps.add(p); }); is(a.lead.cause, "app:x.game"); is(a.lead.act, "TEST_APP"); });
-        test("a few quick looks are not crashes", () -> { is(with(f -> f.apps.add(app(x -> { x.opened = 2; x.closedAtOnce = 2; }))).lead, null); is(with(f -> f.apps.add(app(x -> { x.opened = 20; x.closedAtOnce = 9; }))).lead, null); });
+        test("apps that close at once are a question, never the answer", () -> { Rules.Answer a = with(f -> f.apps.add(app(x -> { x.opened = 6; x.closedAtOnce = 5; }))); is(a.lead, null); Rules.Finding x = find(a, "app:x.game"); is(x.act, "TEST_APP"); is(x.sure, "MAYBE"); yes(x.why.contains("can't tell"), x.why); });
+        test("a few quick looks are not crashes", () -> { is(find(with(f -> f.apps.add(app(x -> { x.opened = 2; x.closedAtOnce = 2; }))), "app:x.game"), null); is(find(with(f -> f.apps.add(app(x -> { x.opened = 20; x.closedAtOnce = 9; }))), "app:x.game"), null); });
+        test("pop-ups and hops are not crashes", () -> {
+            Rules.Visits v = new Rules.Visits(); v.homes.add("home"); v.starts.add("call/Main"); v.starts.add("game/Main"); v.starts.add("shop/Main"); long t = 0;
+            for (int n = 0; n < 5; n++) { v.see("home", "H", t += 9000); v.see("call", "Popup", t += 9000); v.see("home", "H", t += 1000); v.see("game", "Main", t += 9000); v.see("home", "H", t += 1000); v.see("shop", "Main", t += 9000); v.see("pay", "P", t += 1000); }
+            is(v.of.get("call"), null); is(v.of.get("game")[0], 5); is(v.of.get("game")[1], 5); is(v.of.get("shop")[0], 5); is(v.of.get("shop")[1], 0);
+        });
         test("the wrong date", () -> is(with(f -> f.clockWrong = true).lead.cause, "clock"));
         test("missing is never fine", () -> { Rules.Answer a = Rules.diagnose(new Facts(), NOW); is(a.headline, "I'm not sure"); for (String s : new String[]{"Storage", "Memory", "Heat", "Battery", "The web part apps use"}) { yes(a.missing.contains(s), s); yes(!a.fine.contains(s), s); } });
         test("small notes never lead", () -> is(with(f -> { f.saver = true; f.daysOn = 40; }).lead, null));
