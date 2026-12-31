@@ -3,10 +3,10 @@
 #   LapDoc-Linux.deb      for Ubuntu, Debian and Mint
 #   LapDoc-Linux.rpm      for Fedora
 #   LapDoc-Linux.tar.gz   for everything else
-# Needs dpkg-deb, and rpmbuild for the .rpm.
+# Needs dpkg-deb, and rpmbuild for the .rpm. flatpak.sh and appimage.sh make the other two downloads.
 set -eu
 cd "$(dirname "$0")"
-version=${1:-0.6.0}
+version=${1:-0.7.0}
 id=io.github.devadathanbijunath.LapDoc
 
 # ---- the files, where they will be on the computer

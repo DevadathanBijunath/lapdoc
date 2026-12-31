@@ -7,8 +7,8 @@ import Gtk from 'gi://Gtk?version=4.0'
 import WebKit from 'gi://WebKit?version=6.0'
 import { measure, close, sandboxBlocked } from './reader.mjs'
 import { openPlace, installed } from './desktop.mjs'
+import { APP_ID } from './host.mjs'
 
-const APP_ID = 'io.github.devadathanbijunath.LapDoc'
 const HOME = 'lapdoc://app/'                   // never leaves the PC: it is only the folder with the page
 const TYPES = { html: 'text/html', css: 'text/css', js: 'text/javascript' }
 const SKIES = {                                // [sky, letters], the same as in the page's style.css
@@ -61,7 +61,7 @@ function sorry(app) {
   const margin = 32
   const words = new Gtk.Label({
     label: 'This system only lets installed apps show their page safely.\n\n' +
-      'Please install LapDoc from its .deb file instead.',
+      'Please use the .deb file or the AppImage instead.',
     wrap: true,
     justify: Gtk.Justification.CENTER,
     margin_start: margin,
@@ -339,11 +339,9 @@ function save(window, png, said) {
   })
   chooser.set_current_name('Laptop check.png')
   const pictures = GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_PICTURES)
-  if (pictures) {
-    try {
-      chooser.set_current_folder(Gio.File.new_for_path(pictures))
-    } catch {}
-  }
+  try {
+    chooser.set_current_folder(Gio.File.new_for_path(pictures || GLib.get_home_dir()))
+  } catch {}
   openChooser = chooser
   chooser.connect('response', (_, answer) => {
     openChooser = null

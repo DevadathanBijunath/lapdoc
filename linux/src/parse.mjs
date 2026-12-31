@@ -117,6 +117,51 @@ function appIds(unitName) {
   return isDesktop ? [withoutFirst, app] : [app, withoutFirst]
 }
 
+// ---- answers from outside a Flatpak's box, see host.mjs
+
+/// Takes one long answer apart into the files it was made from: "/proc/42/stat" and its text.
+export function programFiles(answer) {
+  const files = new Map()
+  const [stats = '', statuses = '', groups = '', programs = '', commands = ''] = answer.split('\x01')
+  for (const line of stats.split('\n')) {
+    if (/^\d+ \(/.test(line)) files.set(`/proc/${parseInt(line)}/stat`, line)
+  }
+  // Lines such as "42/status:Uid: 1000".
+  for (const line of (statuses + '\n' + groups).split('\n')) {
+    const [, name, text] = line.match(/^(\d+\/(?:status|cgroup)):(.*)$/) || []
+    if (!name) continue
+    const path = '/proc/' + name
+    files.set(path, (files.get(path) || '') + text + '\n')
+  }
+  // "... 42/exe -> /usr/bin/python3"
+  for (const [, pid, target] of programs.matchAll(/ (\d+)\/exe -> (.*)$/gm)) {
+    files.set(`/proc/${pid}/exe`, target)
+  }
+  // The words of a command line end with a zero byte, here and in the real file.
+  for (const word of commands.split('\0')) {
+    const [, pid, text] = word.match(/^\s*(\d+)\/cmdline:([^]*)$/) || []
+    if (!pid) continue
+    const path = `/proc/${pid}/cmdline`
+    files.set(path, (files.get(path) || '') + text + '\0')
+  }
+  return files
+}
+
+/// The answers of `df -Pk` and /proc/mounts.
+export function disks(table, mounts = '') {
+  const readOnly = new Set()
+  for (const line of mounts.split('\n')) {
+    const [, place, , options = ''] = line.split(' ')
+    if (options.split(',').includes('ro')) readOnly.add(place)
+    else readOnly.delete(place)                // a later mount covers an earlier one
+  }
+  return [...table.matchAll(/\s(\d+)\s+\d+\s+(\d+)\s+\d+%\s+(\/.*)$/gm)].map(([, size, free, place]) => ({
+    totalBytes: size * KB,
+    freeBytes: free * KB,
+    isReadOnly: readOnly.has(place),
+  }))
+}
+
 // ---- what a program is
 
 /// Programs that only run another one. "python3" says little, so its script is named instead.

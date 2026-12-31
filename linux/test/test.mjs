@@ -175,6 +175,35 @@ test('heat: unknown, fine, or slowed', () => {
   is(change(m => { m.slowedByHeat = true }).lead.cause, 'hot')
 })
 
+// What host.mjs gets back when it asks the computer outside a Flatpak's box.
+test('one long answer becomes the files it was made from', () => {
+  const files = P.programFiles([
+    '42 (a b) S 1 42 42 0 -1\n7 (sh) R 1 7 7 0 -1\n',
+    '42/status:Uid:\t1000\t1000\t1000\t1000\n42/status:RssAnon:\t  2048 kB\n7/status:Uid:\t0\t0\t0\t0\n',
+    '42/cgroup:0::/user.slice/app.slice/app-gnome-org.gnome.TextEditor-42.scope\n',
+    'lrwxrwxrwx 1 me me 0 Dec 31 10:00 42/exe -> /usr/bin/my app (deleted)\nls: 7/exe: Permission denied\n',
+    '42/cmdline:/usr/bin/my app\x0042/cmdline:two\nlines\x0042/cmdline:\x00',
+  ].join('\x01'))
+  is(P.stat(files.get('/proc/42/stat')).comm, 'a b')
+  is(P.status(files.get('/proc/42/status')), { uid: 1000, memory: 2 * MiB })
+  is(P.status(files.get('/proc/7/status')), { uid: 0, memory: 0 })
+  is(P.unit(files.get('/proc/42/cgroup')).ids[0], 'org.gnome.TextEditor')
+  is(files.get('/proc/42/exe'), '/usr/bin/my app (deleted)')
+  is(files.has('/proc/7/exe'), false)
+  is(files.get('/proc/42/cmdline').split('\0'), ['/usr/bin/my app', 'two\nlines', '', ''])
+  is(P.programFiles('').size, 0)
+})
+
+test('the disk as df tells it', () => {
+  const table = 'Filesystem 1024-blocks Used Available Capacity Mounted on\n' +
+    '/dev/sda2 1000 600 400 60% /home/my pc\ncomposefs 10 10 0 100% /\n'
+  is(P.disks(table, 'composefs / overlay ro,seclabel 0 0\n/dev/sda2 /home btrfs rw 0 0'), [
+    { totalBytes: 1024000, freeBytes: 409600, isReadOnly: false },
+    { totalBytes: 10240, freeBytes: 0, isReadOnly: true },
+  ])
+  is(P.disks(''), [])
+})
+
 test('nothing is ever forced', () => {
   for (const e of R.EXAMPLES)
     for (const f of all(diagnoseExample(e)))

@@ -19,7 +19,9 @@ function option(name) {
   return i >= 0 ? ARGV[i + 1] || null : null
 }
 
-async function writeReadings(file) {
+async function writeReadings(name) {
+  // The AppImage starts in a folder of its own. OWD is the one the person was in.
+  const file = GLib.canonicalize_filename(name, GLib.getenv('OWD'))
   const { measure } = await import('./src/reader.mjs')
   const { readings } = await measure(() => {})
   GLib.file_set_contents(file, JSON.stringify(readings, null, 1))
@@ -27,6 +29,11 @@ async function writeReadings(file) {
 }
 
 async function openWindow() {
+  const { isBoxed, DATA_FOLDERS } = await import('./src/host.mjs')
+  if (isBoxed) {                               // a Flatpak: also look for icons outside its box
+    const own = GLib.getenv('XDG_DATA_DIRS') || '/app/share:/usr/share'
+    GLib.setenv('XDG_DATA_DIRS', [own, ...DATA_FOLDERS].join(':'), true)
+  }
   let window
   try {
     window = await import('./src/window.mjs')

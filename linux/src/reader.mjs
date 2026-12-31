@@ -9,6 +9,7 @@ import Gio from 'gi://Gio'
 import GLib from 'gi://GLib'
 import * as Parse from './parse.mjs'
 import * as Desktop from './desktop.mjs'
+import * as Host from './host.mjs'
 import { Display } from './x11.mjs'
 
 const BEATS = 30                               // small readings during one check
@@ -21,6 +22,7 @@ const HEAVY_CORES = 0.5
 // ---- reading files
 
 function textOf(path) {
+  if (Host.isProgramFile(path)) return Host.programFile(path)
   try {
     return new TextDecoder().decode(GLib.file_get_contents(path)[1])
   } catch {
@@ -33,6 +35,7 @@ function read(path, parse) {
   return text === null ? null : parse(text)
 }
 function linkTarget(path) {
+  if (Host.isProgramFile(path)) return Host.programFile(path)
   try {
     return GLib.file_read_link(path)
   } catch {
@@ -62,10 +65,12 @@ const PAGE_BYTES = read('/proc/self/smaps', text => {
   const match = text.match(/^KernelPageSize:\s+(\d+) kB/m)
   return match && +match[1] * 1024
 }) || 4096
-const OWN_PID = +(linkTarget('/proc/self') || 0)
+const OWN_PID = Host.isBoxed ? Host.ownPid() : +(linkTarget('/proc/self') || 0)
 
 /// Ubuntu 24.04 and later stop the web view's sandbox, unless the app was installed with a permission for it.
+/// A Flatpak and the AppImage bring their own answer to that.
 export function sandboxBlocked() {
+  if (Host.isBoxed || GLib.getenv('WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS')) return false
   const setting = '/proc/sys/kernel/apparmor_restrict_unprivileged_userns'
   if (read(setting, text => text.trim()) !== '1') return false
   const profile = (textOf('/proc/self/attr/current') || '').replace(/\0/g, '')
@@ -191,21 +196,28 @@ function millisecondsHeldBack() {
 
 /// The fuller of the places people write to. Systems with a read-only root always show that one as full.
 function readDisk() {
-  const wanted = 'filesystem::size,filesystem::free,filesystem::readonly,filesystem::type'
+  const places = [GLib.get_home_dir(), '/var', '/']
+  const disks = Host.isBoxed ? Host.disks() : places.map(diskAt).filter(Boolean)
   let fullest = null
-  for (const place of [GLib.get_home_dir(), '/var', '/']) {
-    try {
-      const info = Gio.File.new_for_path(place).query_filesystem_info(wanted, null)
-      const disk = {
-        totalBytes: info.get_attribute_uint64('filesystem::size'),
-        freeBytes: info.get_attribute_uint64('filesystem::free'),
-      }
-      const isTiny = disk.totalBytes < 2e9
-      if (info.get_attribute_boolean('filesystem::readonly') || isTiny) continue
-      if (!fullest || disk.freeBytes < fullest.freeBytes) fullest = disk
-    } catch {}
+  for (const { totalBytes, freeBytes, isReadOnly } of disks) {
+    const isTiny = totalBytes < 2e9
+    if (isReadOnly || isTiny) continue
+    if (!fullest || freeBytes < fullest.freeBytes) fullest = { totalBytes, freeBytes }
   }
   return fullest
+}
+function diskAt(place) {
+  try {
+    const wanted = 'filesystem::size,filesystem::free,filesystem::readonly,filesystem::type'
+    const info = Gio.File.new_for_path(place).query_filesystem_info(wanted, null)
+    return {
+      totalBytes: info.get_attribute_uint64('filesystem::size'),
+      freeBytes: info.get_attribute_uint64('filesystem::free'),
+      isReadOnly: info.get_attribute_boolean('filesystem::readonly'),
+    }
+  } catch {
+    return null
+  }
 }
 
 // ---- from processes to apps
@@ -216,7 +228,7 @@ function readDisk() {
 /// Every running process by its number, or null.
 function readProcesses() {
   const processes = new Map()
-  for (const name of namesIn('/proc')) {
+  for (const name of Host.isBoxed ? Host.look() : namesIn('/proc')) {
     if (!/^\d+$/.test(name)) continue
     const process = read(`/proc/${name}/stat`, Parse.stat)
     if (process) processes.set(+name, process)
@@ -252,7 +264,8 @@ function groupIntoApps(before, now, seconds) {
   const groupOfPid = new Map()
   for (const process of now.values()) {
     const isGone = process.uid === undefined || process.uid === null
-    if (isGone || isWithin(process, OWN_PID, now)) continue      // LapDoc itself doesn't count
+    const isLapDoc = !isGone && (isWithin(process, OWN_PID, now) || isOwnBox(process))
+    if (isGone || isLapDoc) continue
     const { key, ...start } = groupFor(process, now, ownUser, known)
     let group = groups.get(key)
     if (!group) {
@@ -299,6 +312,9 @@ function isWithin(process, pid, all) {
   }
   return false
 }
+
+/// In a Flatpak, LapDoc's web view is started by the system and not by LapDoc.
+const isOwnBox = process => Host.isBoxed && process.unit.ids.includes(Host.APP_ID)
 
 /// The process a helper belongs to: a parent running the same program,
 /// or one from the same folder of its own.
@@ -398,10 +414,13 @@ function nameAndJudge(group, known, hasWindowList) {
 const CLOSE_LOOKS = 16                         // how often to look whether it has closed
 const CLOSE_LOOK_MS = 500
 
-const isRunning = app => [...app.pids].some(([pid, start]) => {
-  const process = read(`/proc/${pid}/stat`, Parse.stat)
-  return (process || {}).start === start
-})
+function isRunning(app) {
+  if (Host.isBoxed) Host.look()
+  return [...app.pids].some(([pid, start]) => {
+    const process = read(`/proc/${pid}/stat`, Parse.stat)
+    return (process || {}).start === start
+  })
+}
 
 /// Runs `look` with the display open. null when there is no display.
 function withDisplay(look) {

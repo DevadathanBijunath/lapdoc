@@ -1,6 +1,7 @@
 // What the desktop knows about apps: their names, pictures and settings pages. Also how to open those.
 import Gio from 'gi://Gio'
 import GLib from 'gi://GLib'
+import * as Host from './host.mjs'
 import { isRunner } from './parse.mjs'
 
 // Newer systems moved this class to a place of its own.
@@ -17,12 +18,14 @@ const fileName = path => path.slice(path.lastIndexOf('/') + 1)
 // These start other programs, so they say nothing about which app it is.
 const STARTERS = ['env', 'flatpak', 'snap', 'pkexec', 'sudo']
 
+const allApps = () => Host.isBoxed ? Host.installedApps(DesktopAppInfo) : Gio.AppInfo.get_all()
+
 /// Every installed app, found by .desktop name, by window class or by program.
 export function installed() {
   const byId = new Map()
   const byClass = new Map()
   const byProgram = new Map()
-  for (const info of Gio.AppInfo.get_all()) {
+  for (const info of allApps()) {
     const id = (info.get_id() || '').replace(/\.desktop$/, '')
     if (!id) continue
     byId.set(id.toLowerCase(), info)
@@ -131,9 +134,11 @@ export function powerSaver() {
 export function startupApps() {
   try {
     const desktops = (GLib.getenv('XDG_CURRENT_DESKTOP') || '').split(':')
+    const ownFolder = Host.isBoxed ? Host.CONFIG_FOLDER : GLib.get_user_config_dir()
+    const systemFolders = Host.isBoxed ? Host.SYSTEM_CONFIG_FOLDERS : GLib.get_system_config_dirs()
     const folders = [
-      { folder: GLib.get_user_config_dir(), isOwn: true },
-      ...GLib.get_system_config_dirs().map(folder => ({ folder, isOwn: false })),
+      { folder: ownFolder, isOwn: true },
+      ...systemFolders.map(folder => ({ folder, isOwn: false })),
     ]
     const seen = new Set()
     let count = 0
@@ -240,7 +245,7 @@ export function openPlace(what) {
 
 function openCoffeePage() {
   try {
-    Gio.AppInfo.launch_default_for_uri(COFFEE_PAGE, null)
+    fromHome(() => Gio.AppInfo.launch_default_for_uri(COFFEE_PAGE, startContext()))
     return true
   } catch {
     return false
@@ -249,12 +254,14 @@ function openCoffeePage() {
 
 function runCommand(argv) {
   const [program] = argv
-  if (!GLib.find_program_in_path(program)) return false
+  const isHere = Host.isBoxed ? Host.hasProgram(program) : GLib.find_program_in_path(program)
+  if (!isHere) return false
   // GNOME's settings can be installed on another desktop, where they don't work well.
   const isGnome = /GNOME|Unity/.test(GLib.getenv('XDG_CURRENT_DESKTOP') || '')
   if (program === 'gnome-control-center' && !isGnome) return false
   try {
-    Gio.Subprocess.new(argv, Gio.SubprocessFlags.NONE)
+    if (Host.isBoxed) Host.openOnHost(argv)
+    else startProgram(argv)
     return true
   } catch {
     return false
@@ -263,9 +270,51 @@ function runCommand(argv) {
 
 function launchApp(id) {
   try {
+    if (Host.isBoxed) return launchHostApp(id)
     const info = DesktopAppInfo.new(id + '.desktop')
-    return !!info && info.launch([], null)
+    return !!info && fromHome(() => info.launch([], startContext()))
   } catch {
     return false
   }
+}
+
+function launchHostApp(id) {
+  const app = allApps().find(found => found.get_id() === id + '.desktop')
+  if (!app) return false
+  // Without the places for files, such as %U. Flatpak marks those with @@.
+  Host.openOnHost(app.command.filter(word => !/^(%\w|@@u?)$/.test(word)))
+  return true
+}
+
+// ---- the AppImage
+//
+// It carries its own copies of GTK and the web view, and AppRun points to them with these settings.
+// Other programs must not get them: they would load our copies instead of their own.
+const APPIMAGE_SETTINGS = [
+  'LD_LIBRARY_PATH', 'GI_TYPELIB_PATH', 'GSETTINGS_SCHEMA_DIR', 'GDK_PIXBUF_MODULE_FILE', 'GIO_MODULE_DIR',
+  'GSK_RENDERER', 'WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS', 'WEBKIT_DISABLE_DMABUF_RENDERER',
+]
+const isAppImage = !!GLib.getenv('LAPDOC_APPIMAGE')
+
+/// Runs `start` from the home folder, so that a started app doesn't keep the AppImage in use.
+function fromHome(start) {
+  const here = GLib.get_current_dir()
+  if (isAppImage) GLib.chdir(GLib.get_home_dir())
+  try {
+    return start()
+  } finally {
+    if (isAppImage) GLib.chdir(here)           // the web view needs this folder
+  }
+}
+
+function startContext() {
+  const context = new Gio.AppLaunchContext()
+  if (isAppImage) APPIMAGE_SETTINGS.forEach(name => context.unsetenv(name))
+  return context
+}
+
+function startProgram(argv) {
+  const launcher = new Gio.SubprocessLauncher({ flags: Gio.SubprocessFlags.NONE })
+  if (isAppImage) APPIMAGE_SETTINGS.forEach(name => launcher.unsetenv(name))
+  fromHome(() => launcher.spawnv(argv))
 }

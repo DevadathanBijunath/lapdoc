@@ -15,6 +15,7 @@ cd "$(dirname "$0")/../.."
 shots=$PWD/linux/build/shots
 mkdir -p "$shots"
 lapdoc=${LAPDOC:-linux/lapdoc}
+run_test="${LAPDOC_GJS:-gjs} -m $PWD/linux/test/closing.mjs"      # the Flatpak runs this inside its box
 bad=0
 mine=()                                        # programs to stop at the end
 export GSK_RENDERER=cairo LIBGL_ALWAYS_SOFTWARE=1 NO_AT_BRIDGE=1
@@ -35,6 +36,7 @@ shot() { import -window root "$shots/$1.png"; }
 
 end() {
   kill "$1" 2>/dev/null
+  ${LAPDOC_STOP:-true}                         # a Flatpak goes on without the program that started it
   wait "$1" 2>/dev/null
 }
 
@@ -60,13 +62,13 @@ big_window() {
 
 try_closing() {
   dummy plain
-  check "an app closes when asked" gjs -m linux/test/closing.mjs closed
+  check "an app closes when asked" $run_test closed
   end $pid
   dummy refuse
-  check "an app may say no, then yes" gjs -m linux/test/closing.mjs open closed
+  check "an app may say no, then yes" $run_test open closed
   end $pid
   dummy hide
-  check "an app may stay in the background" gjs -m linux/test/closing.mjs background
+  check "an app may stay in the background" $run_test background
   end $pid
 }
 
@@ -98,7 +100,7 @@ try_real() {
   pid=$!
   sleep 7
   xdotool key Return
-  sleep 12
+  sleep 15                                     # the check, and the bunny has to land again
   shot real
   find_window
   echo "window at $X,$Y ${WIDTH}x$HEIGHT"
@@ -200,7 +202,7 @@ try_wayland() {
     gjs -m linux/test/dummy.mjs refuse &
   sleep 6
   check "without seeing windows it finds the app and uses its Quit" \
-    gjs -m linux/test/closing.mjs open closed
+    $run_test open closed
   $lapdoc --example memory > "$shots/wayland.log" 2>&1 &
   pid=$!
   sleep 7
