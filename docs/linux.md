@@ -18,10 +18,29 @@ It needs GTK 4, WebKitGTK 6.0 and GJS. The `.deb` and `.rpm` on [the latest rele
 
 ```sh
 linux/lapdoc       # straight from this folder
-linux/package.sh   # makes the download files in linux/build/downloads
+linux/package.sh   # makes the .deb, .rpm and .tar.gz in linux/build/downloads
+linux/flatpak.sh   # then the Flatpak
+linux/appimage.sh  # and the AppImage, on Debian 12
 ```
 
 Ubuntu 24.04 and later stop the web view's safety sandbox unless an app is allowed to use it by name. The `.deb` adds that permission for LapDoc only (`/etc/apparmor.d/lapdoc`) and takes it away again when you remove it. Straight from a folder, LapDoc says so there instead of opening.
+
+### The Flatpak
+
+A Flatpak normally runs in a box where it can't see other programs. From in there LapDoc couldn't tell you why your PC is slow, so it asks for permission to look outside. Your software app may warn you about that, and it is right: it is a lot of permission. LapDoc uses it to list the running programs, to read the names and icons of your apps, to ask an app to close, and to open your settings. [host.mjs](../linux/src/host.mjs) holds everything it runs outside the box, and [flatpak.sh](../linux/flatpak.sh) lists every permission with its reason. It has no permission to use the internet.
+
+It is not in the Flathub store.
+
+### The AppImage
+
+It carries GTK, GJS and the web view from Debian 12 with it. Two things are good to know:
+
+- The web view's own safety sandbox can't be used from inside an AppImage, so it is off there. The page shows only LapDoc's own files and can't load anything from the internet. The other downloads keep the sandbox on.
+- Your system's updates don't reach the parts inside. `usr/share/doc/INCLUDED.txt` in it lists them with their versions.
+
+If it doesn't open, your system may be missing FUSE. `./LapDoc-Linux.AppImage --appimage-extract-and-run` works without it.
+
+### Options
 
 - `--example memory` (or `healthy`, `disk`, `busy`, `unsure`, `several`) uses made-up readings.
 - `--readings file.json` writes one set of real readings and stops. It lists the programs you have running, so look through it before sharing it.
@@ -57,4 +76,4 @@ It uses up to 400 MB of memory, nearly all of it for the web view and shared wit
 
 ## Tests
 
-`node linux/test/test.mjs` tests the parts that need no Linux. `linux/test/on-linux.sh` opens the real window on a stand-in screen, drags a stand-in app off the bunny and checks that it closed. GitHub runs both for every change, on Ubuntu, Fedora and Debian, with the same files people download.
+`node linux/test/test.mjs` tests the parts that need no Linux. `linux/test/on-linux.sh` opens the real window on a stand-in screen, drags a stand-in app off the bunny and checks that it closed. GitHub runs both for every change, on Ubuntu, Fedora and Debian, with the same files people download. The Flatpak is tested on Ubuntu, and the AppImage on Ubuntu, Debian, Fedora and Arch.

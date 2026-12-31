@@ -28,7 +28,7 @@ Start here if you know a little JavaScript. Read the files in this order.
 1. **[windows/app/main.js](../windows/app/main.js)**. The button calls `check()`. It wakes the bunny and sends the message `{ do: 'check' }` to the program around the page.
 2. **The reader.** A web page can't look at the computer, so a small program around it does.
    - Windows: [MainWindow.cs](../windows/src/MainWindow.cs) hears the message, and `Measure` in [Reader.cs](../windows/src/Reader.cs) takes the readings. [AppFinder.cs](../windows/src/AppFinder.cs) puts each app together with its helpers.
-   - Linux: [window.mjs](../linux/src/window.mjs) hears it, and [reader.mjs](../linux/src/reader.mjs) takes the readings.
+   - Linux: [window.mjs](../linux/src/window.mjs) hears it, and [reader.mjs](../linux/src/reader.mjs) takes the readings. In the Flatpak, [host.mjs](../linux/src/host.mjs) fetches them from outside its box.
 3. **Back in main.js.** While it watches, small `beat` messages arrive and `heardBeat()` draws them as graphs. At the end one `readings` message arrives, and `finish()` takes over.
 4. **[windows/app/rules.js](../windows/app/rules.js)**. This is the heart of LapDoc. `diagnose()` is near the end of the file. It asks one small function about each part: memory, processor, disk and so on. Each gives back a *finding*, or `null` when that part is fine.
 5. **[windows/app/answer.js](../windows/app/answer.js)**. Puts the findings in the order a person should meet them: one problem first, then what else, then the details.

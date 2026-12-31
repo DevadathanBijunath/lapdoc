@@ -57,11 +57,15 @@ So far it has only been tested on one Mac, running macOS 26. If something looks 
 
 - **Ubuntu 24.04 or later, Debian 12 or later:** get `LapDoc-Linux.deb` and open it with your software app, or run `sudo apt install ./LapDoc-Linux.deb`.
 - **Fedora:** get `LapDoc-Linux.rpm` and open it with your software app, or run `sudo dnf install ./LapDoc-Linux.rpm`.
+- **Any Linux with Flatpak:** get `LapDoc-Linux.flatpak` and open it with your software app, or run `flatpak install --user ./LapDoc-Linux.flatpak`. The first time, Flatpak also fetches GNOME's shared parts from Flathub, unless you already have them.
+- **One file, nothing to install:** get `LapDoc-Linux.AppImage`, allow it to run (usually right-click → **Properties**, then the switch for running it as a program) and open it. It is bigger, because everything it needs is inside. It works on systems from about 2023 or newer.
 - **Something else:** get `LapDoc-Linux.tar.gz`, unpack it and run `./lapdoc` inside. It needs GJS, GTK 4 and WebKitGTK 6.0.
+
+If one of the first two fits your system, take that one. The Flatpak and the AppImage are for PCs with an Intel or AMD processor (x86-64).
 
 Many newer Linux desktops use Wayland, which doesn't let one app close another's windows. There, LapDoc can only ask some apps to quit. For the rest, it tells you to close them yourself.
 
-This is the newest version. So far it has only been tested automatically, on GitHub's Ubuntu, Fedora and Debian computers, not on a laptop somebody uses. If something looks wrong on yours, please [open an issue](https://github.com/DevadathanBijunath/lapdoc/issues). [More about the Linux version](docs/linux.md).
+This is the newest version. So far it has only been tested automatically, on GitHub's Linux computers, not on a laptop somebody uses. If something looks wrong on yours, please [open an issue](https://github.com/DevadathanBijunath/lapdoc/issues). [More about the Linux version](docs/linux.md).
 
 ## Build it yourself
 
@@ -71,7 +75,7 @@ On Windows 11, this uses the compiler that comes with Windows:
 powershell -ExecutionPolicy Bypass -File windows\build.ps1
 ```
 
-On Linux there is nothing to build: run `linux/lapdoc`. `linux/package.sh` makes the download files.
+On Linux there is nothing to build: run `linux/lapdoc`. `linux/package.sh` makes the download files, and `linux/flatpak.sh` and `linux/appimage.sh` make the other two.
 
 The rest of this page is about the Mac version. You need macOS 14 or later and Apple's free Command Line Tools (`xcode-select --install`). Xcode is not needed.
 

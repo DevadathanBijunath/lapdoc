@@ -41,7 +41,8 @@ $libs/gdk-pixbuf-2.0/gdk-pixbuf-query-loaders "$usr/lib/loaders/libpixbufloader-
 # Every desktop has these already, and its own fit its graphics and fonts better.
 # The names follow https://github.com/AppImage/pkg2appimage/blob/master/excludelist
 own='ld-linux.*|libc|libm|libdl|libpthread|librt|libresolv|libutil|libstdc\+\+|libgcc_s'
-own+='|libX.*|libxcb.*|libxshmfence|libwayland-(client|server)|libGL.*|libEGL|libOpenGL|libdrm.*|libgbm'
+own+='|libX11|libX11-xcb|libxcb|libxcb-(dri2|dri3|present|sync|randr|xfixes)|libxshmfence'
+own+='|libwayland-(client|server)|libGL.*|libEGL|libOpenGL|libdrm.*|libgbm'
 own+='|libfontconfig|libfreetype|libharfbuzz|libfribidi|libexpat|libz|libzstd|libuuid|libcom_err|libgpg-error'
 find "$usr/bin" "$usr/lib" -type f \( -perm -u+x -o -name '*.so*' \) -print0 |
   xargs -0 ldd 2>/dev/null > tools/ldd.txt || true
@@ -49,6 +50,7 @@ ldd $libs/libwebkitgtk-6.0.so.4 $libs/libgtk-4.so.1 $libs/libgjs.so.0 >> tools/l
 printf '%s\n' "$libs/libwebkitgtk-6.0.so.4" "$libs/libgtk-4.so.1" "$libs/libgjs.so.0" > tools/libs.txt
 awk '$2 == "=>" && $3 ~ /^\// { print $3 }' tools/ldd.txt >> tools/libs.txt
 sort -u tools/libs.txt | grep -vE "/($own)\.so" > tools/copied.txt
+echo "Left to the computer:"; sort -u tools/libs.txt | grep -E "/($own)\.so"
 while read -r lib; do cp -L "$lib" "$usr/lib/"; done < tools/copied.txt
 
 # The web view starts its helpers from a fixed place. This makes that place count from the folder
