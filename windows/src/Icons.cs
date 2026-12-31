@@ -4,33 +4,56 @@ using System.Drawing.Imaging;
 using System.IO;
 using System.Runtime.InteropServices;
 
+/// App icons as pictures the page can show.
 static class Icons
 {
-    public static string For(App a) { return (a.UserModelId == null ? null : From("shell:AppsFolder\\" + a.UserModelId)) ?? (a.Path == null ? null : From(a.Path)); }
+    const int Side = 192;
+    /// The icon only, never a preview of a file.
+    const int IconOnly = 0x4;
 
-    /// A picture the page can show, or null.
+    public static string For(App app)
+    {
+        string icon = app.UserModelId == null ? null : From("shell:AppsFolder\\" + app.UserModelId);
+        if (icon == null && app.Path != null) icon = From(app.Path);
+        return icon;
+    }
+
+    /// `place` is a file, or an app in Windows' own list of apps. Null when there is no picture.
     public static string From(string place)
     {
-        IntPtr h = IntPtr.Zero;
+        IntPtr bitmap = IntPtr.Zero;
         try
         {
             Native.IShellItemImageFactory item;
-            Native.SHCreateItemFromParsingName(place, IntPtr.Zero, typeof(Native.IShellItemImageFactory).GUID, out item);
-            const int side = 192;
-            int ok = item.GetImage(side | ((long)side << 32), 0x4, out h);       // the icon only, never a preview of a file
+            Guid kind = typeof(Native.IShellItemImageFactory).GUID;
+            Native.SHCreateItemFromParsingName(place, IntPtr.Zero, kind, out item);
+            long size = Side | ((long)Side << 32);  // width and height in one number
+            int failed = item.GetImage(size, IconOnly, out bitmap);
             Marshal.ReleaseComObject(item);
-            Native.DibSection d;
-            if (ok != 0 || Native.GetObject(h, Marshal.SizeOf(typeof(Native.DibSection)), out d) == 0 || d.BitsPixel != 32 || d.Bits == IntPtr.Zero) return null;
-            using (var view = new Bitmap(d.Width, d.Height, d.WidthBytes, PixelFormat.Format32bppPArgb, d.Bits))
-            using (var copy = new Bitmap(view))
-            using (var s = new MemoryStream())
-            {
-                if (d.H > 0) copy.RotateFlip(RotateFlipType.RotateNoneFlipY);       // stored bottom row first
-                copy.Save(s, ImageFormat.Png);
-                return "data:image/png;base64," + Convert.ToBase64String(s.ToArray());
-            }
+            return failed != 0 ? null : Png(bitmap);
         }
-        catch (Exception) { return null; }
-        finally { if (h != IntPtr.Zero) Native.DeleteObject(h); }
+        catch (Exception)
+        {
+            return null;
+        }
+        finally
+        {
+            if (bitmap != IntPtr.Zero) Native.DeleteObject(bitmap);
+        }
+    }
+
+    static string Png(IntPtr bitmap)
+    {
+        Native.DibSection d;
+        if (Native.GetObject(bitmap, Marshal.SizeOf(typeof(Native.DibSection)), out d) == 0) return null;
+        if (d.BitsPixel != 32 || d.Bits == IntPtr.Zero) return null;
+        using (var view = new Bitmap(d.Width, d.Height, d.WidthBytes, PixelFormat.Format32bppPArgb, d.Bits))
+        using (var copy = new Bitmap(view))
+        using (var stream = new MemoryStream())
+        {
+            if (d.H > 0) copy.RotateFlip(RotateFlipType.RotateNoneFlipY);  // stored bottom row first
+            copy.Save(stream, ImageFormat.Png);
+            return "data:image/png;base64," + Convert.ToBase64String(stream.ToArray());
+        }
     }
 }
