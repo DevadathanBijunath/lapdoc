@@ -218,7 +218,7 @@ public final class MainActivity extends Activity {
         Intent i = getPackageManager().getLaunchIntentForPackage(app.id);
         if (i == null) { say(app.name + " isn't on this phone now."); return; }
         // On old Android, open it on top of LapDoc: then a crash falls back here instead of to the home screen. New Android also closes what is under a crash, so there it opens beside.
-        if (Build.VERSION.SDK_INT < 29) i.setFlags(0);
+        if (Build.VERSION.SDK_INT < 29) i = new Intent(this, Door.class).putExtra("app", i.setFlags(0));
         // Written down first: on a phone short of memory, LapDoc itself may be closed meanwhile.
         kept.edit().putString("testing", app.id).putInt("step", step).putLong("at", System.currentTimeMillis()).commit();
         try { startActivity(i); } catch (Exception e) { kept.edit().remove("testing").commit(); say("Android couldn't open " + app.name + "."); }
