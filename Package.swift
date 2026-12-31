@@ -13,6 +13,8 @@ let package = Package(
         .target(name: "BunnyMotion"),
         .executableTarget(name: "LapDoc", dependencies: ["Diagnosis", "SystemReader", "BunnyMotion"]),
         // A plain program instead of a test target, so it runs without Xcode or a testing framework.
-        .executableTarget(name: "DiagnosisTests", dependencies: ["Diagnosis", "SystemReader", "BunnyMotion"], path: "Tests/DiagnosisTests", exclude: ["golden.json"]),
+        .executableTarget(
+            name: "DiagnosisTests", dependencies: ["Diagnosis", "SystemReader", "BunnyMotion"],
+            path: "Tests/DiagnosisTests", exclude: ["golden.json"]),
     ]
 )
