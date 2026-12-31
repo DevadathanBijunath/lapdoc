@@ -175,7 +175,7 @@ public final class MainActivity extends Activity {
 
     private void faster() {
         paint("day"); clear("faster"); stage.setMood("healthy"); stage.setLoads(Collections.<Stage.Load>emptyList()); stage.hop();
-        text("Make it faster", 27, true, 0); text("The most useful first. You make every change yourself, so you can undo it.", 16, false, 8); group = null;
+        text("Make it faster", 27, true, 0); text("The most useful first. You make every change yourself. I only open the right screen.", 16, false, 8); group = null;
         for (Rules.Step x : Rules.faster(facts)) fold(x.title, x.text, x.button, x.act, x.on);
         link("Back", 8, this::home);
     }
