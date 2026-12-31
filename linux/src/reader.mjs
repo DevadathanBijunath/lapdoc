@@ -1,164 +1,455 @@
-// Reads the computer. Read only: files under /proc and /sys, the list of apps, and the list of open windows. Nothing needs a password.
+// Reads the computer: how busy it is, and what each app uses. rules.js decides what that means.
+//
+// Read only: files under /proc and /sys, the list of apps, and the list of open windows.
+// Nothing needs a password.
 // A reading that fails is null, which the rules treat as "couldn't check", never as fine.
+//
+// Start at measure(). The words "tick", "stat" and so on are explained in parse.mjs.
 import Gio from 'gi://Gio'
 import GLib from 'gi://GLib'
-import * as P from './parse.mjs'
+import * as Parse from './parse.mjs'
 import * as Desktop from './desktop.mjs'
 import { Display } from './x11.mjs'
 
-const text = path => { try { return new TextDecoder().decode(GLib.file_get_contents(path)[1]) } catch { return null } }
-const read = (path, f) => { const t = text(path); return t === null ? null : f(t) }
-const link = path => { try { return GLib.file_read_link(path) } catch { return null } }
-const names = path => { const out = []; try { const all = Gio.File.new_for_path(path).enumerate_children('standard::name', Gio.FileQueryInfoFlags.NOFOLLOW_SYMLINKS, null); for (let f; (f = all.next_file(null));) out.push(f.get_name()); all.close(null) } catch { } return out }
-export const pause = ms => new Promise(done => GLib.timeout_add(GLib.PRIORITY_DEFAULT, ms, () => { done(); return GLib.SOURCE_REMOVE }))
+const BEATS = 30                               // small readings during one check
+const BEAT_MICROSECONDS = 200000
+const DISK_BEAT = 8                            // the beat that also tells how full the disk is
+const TICKS_PER_SECOND = 100                   // the kernel always reports in hundredths of a second
+const HEAVY_MEMORY = 100e6                     // bytes. Below both of these an app isn't worth a closer look
+const HEAVY_CORES = 0.5
 
-const PAGE = read('/proc/self/smaps', t => { const m = t.match(/^KernelPageSize:\s+(\d+) kB/m); return m && +m[1] * 1024 }) || 4096
-const me = +(link('/proc/self') || 0), TICKS = 100      // the kernel always reports in hundredths of a second
+// ---- reading files
+
+function textOf(path) {
+  try {
+    return new TextDecoder().decode(GLib.file_get_contents(path)[1])
+  } catch {
+    return null
+  }
+}
+/// Reads a file and gives its text to `parse`. null when it can't be read.
+function read(path, parse) {
+  const text = textOf(path)
+  return text === null ? null : parse(text)
+}
+function linkTarget(path) {
+  try {
+    return GLib.file_read_link(path)
+  } catch {
+    return null
+  }
+}
+function namesIn(folder) {
+  const names = []
+  try {
+    const flags = Gio.FileQueryInfoFlags.NOFOLLOW_SYMLINKS
+    const files = Gio.File.new_for_path(folder).enumerate_children('standard::name', flags, null)
+    let file
+    while ((file = files.next_file(null))) names.push(file.get_name())
+    files.close(null)
+  } catch {}
+  return names
+}
+
+export const pause = milliseconds => new Promise(done => {
+  GLib.timeout_add(GLib.PRIORITY_DEFAULT, milliseconds, () => {
+    done()
+    return GLib.SOURCE_REMOVE
+  })
+})
+
+const PAGE_BYTES = read('/proc/self/smaps', text => {
+  const match = text.match(/^KernelPageSize:\s+(\d+) kB/m)
+  return match && +match[1] * 1024
+}) || 4096
+const OWN_PID = +(linkTarget('/proc/self') || 0)
 
 /// Ubuntu 24.04 and later stop the web view's sandbox, unless the app was installed with a permission for it.
-export const sandboxBlocked = () => read('/proc/sys/kernel/apparmor_restrict_unprivileged_userns', t => t.trim()) === '1' && /^unconfined\s*$/.test((text('/proc/self/attr/current') || '').replace(/\0/g, ''))
+export function sandboxBlocked() {
+  const setting = '/proc/sys/kernel/apparmor_restrict_unprivileged_userns'
+  if (read(setting, text => text.trim()) !== '1') return false
+  const profile = (textOf('/proc/self/attr/current') || '').replace(/\0/g, '')
+  return /^unconfined\s*$/.test(profile)
+}
 
-/// Watches for six seconds and calls `beat` thirty times on the way. Returns the readings, and the apps behind them.
+// ---- one check
+
+/// Watches for six seconds and calls `beat` thirty times on the way.
+/// Returns the readings, and the apps behind them.
 export async function measure(beat) {
-  const began = GLib.get_monotonic_time(), before = processes(), cpu0 = read('/proc/stat', P.cpu), hot0 = heldBack(), wait0 = read('/proc/pressure/memory', P.waited)
-  let cpu = cpu0, moved = read('/proc/vmstat', P.swapped), at = GLib.get_monotonic_time()
-  const start = at, traffic = []
-  for (let i = 1; i <= 30; i++) {
-    await pause(Math.max(1, (start + i * 200000 - GLib.get_monotonic_time()) / 1000))
-    const now = read('/proc/stat', P.cpu), pages = read('/proc/vmstat', P.swapped), t = GLib.get_monotonic_time()
-    const rate = moved === null || pages === null ? null : (pages - moved) * PAGE / ((t - at) / 1e6)
-    if (rate !== null) traffic.push(rate)
-    beat({ kind: 'beat', busy: share(cpu, now), traffic: rate, freeBytes: i === 8 ? (disk() || {}).freeBytes || null : null })
-    cpu = now; moved = pages; at = t
-  }
-  const seconds = (GLib.get_monotonic_time() - began) / 1e6, busy = share(cpu0, cpu), hot = heldBack(), wait = read('/proc/pressure/memory', P.waited)
-  const apps = group(before, processes(), seconds), memory = read('/proc/meminfo', P.meminfo)
+  const began = GLib.get_monotonic_time()
+  const processesBefore = readProcesses()
+  const cpuBefore = read('/proc/stat', Parse.cpu)
+  const before = readTotals()
+  const { cpu, traffic } = await watch(cpuBefore, beat)
+  const seconds = (GLib.get_monotonic_time() - began) / 1e6
+  const after = readTotals()
+
+  const apps = groupIntoApps(processesBefore, readProcesses(), seconds)
+  const busy = busyShare(cpuBefore, cpu)
+  const memory = read('/proc/meminfo', Parse.meminfo)
+  const waiting = differenceOf(before.waited, after.waited)
+  const heldBack = differenceOf(before.heldBack, after.heldBack)
   return {
     apps,
     readings: {
-      memory: memory && { ...memory, trafficBytesPerSecond: middle(traffic), waiting: wait0 === null || wait === null ? null : Math.min(1, (wait - wait0) / 1e6 / seconds), low: false },
+      memory: memory && {
+        ...memory,
+        trafficBytesPerSecond: typicalSecond(traffic),
+        waiting: waiting === null ? null : Math.min(1, waiting / 1e6 / seconds),
+        low: false,
+      },
       cpu: busy === null ? null : { cores: cpu.cores, busy },
-      apps: apps && apps.map(a => ({ id: a.id, name: a.name, kind: a.kind, coresUsed: a.cores, memoryBytes: a.memory, pageProcesses: a.pages, canClose: a.id ? a.canClose : undefined, quits: a.quit ? true : undefined })),
-      disk: disk(),
+      apps: apps && apps.map(readingOf),
+      disk: readDisk(),
       // A processor holds itself back for a blink now and then. Only a tenth of the time or more counts.
-      slowedByHeat: hot0 === null || hot === null ? null : (hot - hot0) / 1000 / seconds >= 0.1,
+      slowedByHeat: heldBack === null ? null : heldBack / 1000 / seconds >= 0.1,
       batterySaver: Desktop.powerSaver(),
-      uptimeDays: read('/proc/uptime', t => parseFloat(t) / 86400),
+      uptimeDays: read('/proc/uptime', text => parseFloat(text) / 86400),
       startupApps: Desktop.startupApps(),
-      machine: read('/proc/cpuinfo', t => { const chip = P.chip(t); return chip ? { chip } : null }),
+      machine: read('/proc/cpuinfo', text => {
+        const chip = Parse.chip(text)
+        return chip ? { chip } : null
+      }),
       seconds,
     },
   }
 }
-const share = (a, b) => a && b && b.all > a.all ? Math.max(0, Math.min(1, 1 - (b.idle - a.idle) / (b.all - a.all))) : null
+
+/// Counters that only ever go up. What matters is how much, between the start and the end of a check.
+const readTotals = () => ({
+  heldBack: millisecondsHeldBack(),
+  waited: read('/proc/pressure/memory', Parse.waited),
+})
+const differenceOf = (before, after) => before === null || after === null ? null : after - before
+
+/// The live part of a check, for the graphs. Returns the last processor reading and all the memory traffic.
+async function watch(cpu, beat) {
+  const traffic = []
+  let swapped = read('/proc/vmstat', Parse.swapped)
+  let readAt = GLib.get_monotonic_time()
+  const start = readAt
+  for (let i = 1; i <= BEATS; i++) {
+    const next = start + i * BEAT_MICROSECONDS
+    await pause(Math.max(1, (next - GLib.get_monotonic_time()) / 1000))
+    const cpuNow = read('/proc/stat', Parse.cpu)
+    const swappedNow = read('/proc/vmstat', Parse.swapped)
+    const now = GLib.get_monotonic_time()
+    const pages = differenceOf(swapped, swappedNow)
+    const rate = pages === null ? null : pages * PAGE_BYTES / ((now - readAt) / 1e6)
+    if (rate !== null) traffic.push(rate)
+    const freeBytes = i === DISK_BEAT ? (readDisk() || {}).freeBytes || null : null
+    beat({ kind: 'beat', busy: busyShare(cpu, cpuNow), traffic: rate, freeBytes })
+    cpu = cpuNow
+    swapped = swappedNow
+    readAt = now
+  }
+  return { cpu, traffic }
+}
+
+/// What the page is told about an app.
+const readingOf = app => ({
+  id: app.id,
+  name: app.name,
+  kind: app.kind,
+  coresUsed: app.cores,
+  memoryBytes: app.memory,
+  pageProcesses: app.pages,
+  canClose: app.id ? app.canClose : undefined,
+  quits: app.quit ? true : undefined,
+})
+
+/// The share of the time the processor was working between two readings, from 0 to 1.
+function busyShare(before, after) {
+  if (!before || !after || after.all <= before.all) return null
+  const idle = (after.idle - before.idle) / (after.all - before.all)
+  return Math.max(0, Math.min(1, 1 - idle))
+}
+
 /// The middle one of whole seconds, so one short burst doesn't decide the answer.
-function middle(list) {
-  const s = []; for (let i = 0; i + 5 <= list.length; i += 5) s.push(list.slice(i, i + 5).reduce((a, b) => a + b, 0) / 5)
-  return s.length ? s.sort((a, b) => a - b)[s.length >> 1] : null
+function typicalSecond(rates) {
+  const beatsPerSecond = 1e6 / BEAT_MICROSECONDS
+  const seconds = []
+  for (let i = 0; i + beatsPerSecond <= rates.length; i += beatsPerSecond) {
+    const sum = rates.slice(i, i + beatsPerSecond).reduce((a, b) => a + b, 0)
+    seconds.push(sum / beatsPerSecond)
+  }
+  if (!seconds.length) return null
+  seconds.sort((a, b) => a - b)
+  return seconds[seconds.length >> 1]
 }
-/// Milliseconds the hottest core has held itself back. Only Intel processors report it.
-function heldBack() {
-  const t = names('/sys/devices/system/cpu').filter(n => /^cpu\d+$/.test(n)).map(n => read(`/sys/devices/system/cpu/${n}/thermal_throttle/package_throttle_total_time_ms`, Number)).filter(v => v !== null && !isNaN(v))
-  return t.length ? Math.max(...t) : null
+
+/// Milliseconds the hottest core has held itself back since the start. Only Intel processors report it.
+function millisecondsHeldBack() {
+  const folder = '/sys/devices/system/cpu'
+  const times = namesIn(folder)
+    .filter(name => /^cpu\d+$/.test(name))
+    .map(name => read(`${folder}/${name}/thermal_throttle/package_throttle_total_time_ms`, Number))
+    .filter(time => time !== null && !isNaN(time))
+  return times.length ? Math.max(...times) : null
 }
+
 /// The fuller of the places people write to. Systems with a read-only root always show that one as full.
-function disk() {
-  let least = null
-  for (const place of [GLib.get_home_dir(), '/var', '/']) try {
-    const i = Gio.File.new_for_path(place).query_filesystem_info('filesystem::size,filesystem::free,filesystem::readonly,filesystem::type', null)
-    const d = { totalBytes: i.get_attribute_uint64('filesystem::size'), freeBytes: i.get_attribute_uint64('filesystem::free') }
-    if (i.get_attribute_boolean('filesystem::readonly') || d.totalBytes < 2e9) continue
-    if (!least || d.freeBytes < least.freeBytes) least = d
-  } catch { }
-  return least
+function readDisk() {
+  const wanted = 'filesystem::size,filesystem::free,filesystem::readonly,filesystem::type'
+  let fullest = null
+  for (const place of [GLib.get_home_dir(), '/var', '/']) {
+    try {
+      const info = Gio.File.new_for_path(place).query_filesystem_info(wanted, null)
+      const disk = {
+        totalBytes: info.get_attribute_uint64('filesystem::size'),
+        freeBytes: info.get_attribute_uint64('filesystem::free'),
+      }
+      const isTiny = disk.totalBytes < 2e9
+      if (info.get_attribute_boolean('filesystem::readonly') || isTiny) continue
+      if (!fullest || disk.freeBytes < fullest.freeBytes) fullest = disk
+    } catch {}
+  }
+  return fullest
 }
 
-// ---- apps
+// ---- from processes to apps
+//
+// Linux only knows processes, and one app can have fifty. So every process is put into a group first,
+// and then each group with a window becomes an app.
 
-function processes() {
-  const all = new Map()
-  for (const n of names('/proc')) if (/^\d+$/.test(n)) { const s = read(`/proc/${n}/stat`, P.stat); if (s) all.set(+n, s) }
-  return all.size ? all : null
+/// Every running process by its number, or null.
+function readProcesses() {
+  const processes = new Map()
+  for (const name of namesIn('/proc')) {
+    if (!/^\d+$/.test(name)) continue
+    const process = read(`/proc/${name}/stat`, Parse.stat)
+    if (process) processes.set(+name, process)
+  }
+  return processes.size ? processes : null
 }
-const SYSTEM = /^(gnome-shell|gnome-session.*|plasmashell|kwin_.*|ksmserver|kded\d|Xorg|Xwayland|xfwm4|xfce4-(session|panel|notifyd)|xfdesktop|xfsettingsd|cinnamon|muffin|marco|mate-(panel|session)|openbox|sway|Hyprland|niri|cosmic-.*|pipewire.*|wireplumber|pulseaudio|dbus-.*|systemd.*|\(sd-pam\)|gvfs.*|ibus-.*|fcitx5|at-spi.*|xdg-.*|gsd-.*|evolution-.*|gnome-keyring-d|goa-.*|dconf-service)$/
-const SHARED = /^\/(usr\/)?(local\/)?(s?bin|libexec|lib|lib64|games)$/, folder = path => path.slice(0, path.lastIndexOf('/')), file = path => path.slice(path.lastIndexOf('/') + 1)
 
-function group(before, now, seconds) {
+// Parts of the desktop. They are named when busy, but never offered for closing.
+const SYSTEM = new RegExp('^(' + [
+  'gnome-shell', 'gnome-session.*', 'plasmashell', 'kwin_.*', 'ksmserver', 'kded\\d', 'Xorg', 'Xwayland',
+  'xfwm4', 'xfce4-(session|panel|notifyd)', 'xfdesktop', 'xfsettingsd', 'cinnamon', 'muffin', 'marco',
+  'mate-(panel|session)', 'openbox', 'sway', 'Hyprland', 'niri', 'cosmic-.*',
+  'pipewire.*', 'wireplumber', 'pulseaudio', 'dbus-.*', 'systemd.*', '\\(sd-pam\\)', 'gvfs.*',
+  'ibus-.*', 'fcitx5', 'at-spi.*', 'xdg-.*', 'gsd-.*', 'evolution-.*', 'gnome-keyring-d', 'goa-.*',
+  'dconf-service',
+].join('|') + ')$')
+const WEB_VIEW = /WebKit(Web|Network|GPU)Process$|\/bwrap$|xdg-dbus-proxy$/
+const SHARED_FOLDER = /^\/(usr\/)?(local\/)?(s?bin|libexec|lib|lib64|games)$/
+const CONTAINER = /docker|libpod|containerd|lxc|kubepods/
+const KERNEL_PID = 2                           // every part of the kernel is a child of this one
+
+const folderOf = path => path.slice(0, path.lastIndexOf('/'))
+const fileOf = path => path.slice(path.lastIndexOf('/') + 1)
+const argumentsOf = pid => read(`/proc/${pid}/cmdline`, text => text.split('\0').filter(Boolean)) || []
+
+function groupIntoApps(before, now, seconds) {
   if (!before || !now) return null
-  const uid = read('/proc/self/status', P.status).uid, known = Desktop.installed(), byPid = new Map(), groups = new Map()
-  const args = pid => read(`/proc/${pid}/cmdline`, t => t.split('\0').filter(Boolean)) || []
-  for (const p of now.values()) {
-    const s = read(`/proc/${p.pid}/status`, P.status); if (!s) continue
-    Object.assign(p, s, { unit: read(`/proc/${p.pid}/cgroup`, P.unit) || P.unit(''), path: s.uid === uid ? (link(`/proc/${p.pid}/exe`) || '').replace(/ \(deleted\)$/, '') : '' })
-  }
-  const within = (p, pid) => { for (let i = 0; p && i < 40; i++, p = now.get(p.ppid)) if (p.pid === pid) return true; return false }
-  // The process a helper belongs to: a parent running the same program, or one from the same folder of its own. Web views belong to whoever started them.
-  const top = p => {
-    for (let i = 0; i < 20; i++) {
-      const up = now.get(p.ppid); if (!up || up.uid !== uid || !up.path || !p.path) break
-      const web = /WebKit(Web|Network|GPU)Process$|\/bwrap$|xdg-dbus-proxy$/.test(p.path)
-      if (!web && !(up.path === p.path && !P.isRunner(file(p.path))) && !(folder(up.path) === folder(p.path) && !SHARED.test(folder(p.path)))) break
-      p = up
+  const ownUser = read('/proc/self/status', Parse.status).uid
+  const known = Desktop.installed()
+  for (const process of now.values()) addDetails(process, ownUser)
+
+  const groups = new Map()
+  const groupOfPid = new Map()
+  for (const process of now.values()) {
+    const isGone = process.uid === undefined || process.uid === null
+    if (isGone || isWithin(process, OWN_PID, now)) continue      // LapDoc itself doesn't count
+    const { key, ...start } = groupFor(process, now, ownUser, known)
+    let group = groups.get(key)
+    if (!group) {
+      group = {
+        key, id: null, info: null, path: null, windows: [], pids: new Map(),
+        cores: 0, memory: 0, pages: 0, canClose: false, quit: null,
+        ...start,
+      }
+      groups.set(key, group)
     }
-    return p
-  }
-  for (const p of now.values()) {
-    if (p.uid === undefined || p.uid === null || within(p, me)) continue      // gone meanwhile, or LapDoc itself
-    let key, make; const kind = P.chore(p.comm), was = before.get(p.pid)
-    const kernel = p.ppid === 2 || p.pid === 2, info = p.uid === uid && !p.tty ? known.id(p.unit.ids) : null
-    if (kind) { key = 'chore:' + kind; make = { kind, name: p.comm } }
-    else if (kernel) { const n = p.comm.replace(/[/:\d].*$/, ''); key = 'kernel:' + n; make = { kind: 'system', name: n } }
-    else if (p.uid !== uid) { key = `other:${p.uid}:${p.comm}`; make = { kind: /docker|libpod|containerd|lxc|kubepods/.test(p.unit.path) ? 'tool' : 'system', name: p.comm } }
-    else if (SYSTEM.test(p.comm)) { key = 'system:' + p.comm; make = { kind: 'system', name: p.comm } }
-    else if (info) { key = 'app:' + info.get_id(); make = { kind: 'tool', info, background: p.unit.autostart } }
-    else {
-      const t = top(p), program = t.path ? file(t.path) : t.comm, script = P.isRunner(program) ? P.script(args(t.pid)) : null
-      key = `program:${t.path || t.comm}:${script || ''}`; make = { kind: 'tool', name: script || program, path: script ? null : t.path, typed: !!t.tty }
-    }
-    let g = groups.get(key)
-    if (!g) groups.set(key, g = { key, id: null, info: null, path: null, windows: [], pids: new Map(), cores: 0, memory: 0, pages: 0, canClose: false, quit: null, ...make })
-    g.cores += was && was.start === p.start ? Math.max(0, p.ticks - was.ticks) / TICKS / seconds : 0
-    g.memory += p.memory; g.pids.set(p.pid, p.start); byPid.set(p.pid, g)
+    const earlier = before.get(process.pid)
+    const isSame = earlier && earlier.start === process.start      // numbers are used again
+    const ticks = isSame ? Math.max(0, process.ticks - earlier.ticks) : 0
+    group.cores += ticks / TICKS_PER_SECOND / seconds
+    group.memory += process.memory
+    group.pids.set(process.pid, process.start)
+    groupOfPid.set(process.pid, group)
   }
 
-  let screen = null, windows = null
-  try { screen = Display.open(); windows = screen && screen.windows() } catch { } finally { screen && screen.close() }
-  for (const w of windows || []) {
-    const g = byPid.get(w.pid); if (!g || g.kind === 'system' || g.key.startsWith('chore:') || g.key.startsWith('other:')) continue
-    g.windows.push(w.window); g.info ||= known.window(w.names)
-  }
-  // Under Wayland no app may see the others' windows. An app the desktop started counts as open, as long as it isn't a background one.
-  const blind = !windows || GLib.getenv('XDG_SESSION_TYPE') === 'wayland' || !!GLib.getenv('WAYLAND_DISPLAY')
-  for (const g of groups.values()) {
-    if (g.kind !== 'tool') continue
-    if (!g.info && !g.typed) g.info = known.program(g.path)
-    if (g.info) g.name = g.info.get_display_name() || g.name
-    if (!g.windows.length && !(blind && g.info && g.info.should_show() && !g.background)) continue
-    g.id = g.key; g.kind = P.isBrowser(g.path, g.info && g.info.get_id()) ? 'browser' : 'app'
-    if (g.kind === 'browser') g.pages = [...g.pids.keys()].filter(pid => P.isPage(args(pid))).length
-    if (g.windows.length) g.canClose = true
-    else if (g.memory > 100e6 || g.cores > 0.5) { g.quit = g.info && Desktop.quitter(g.info.get_id().replace(/\.desktop$/, ''), g.pids); g.canClose = !!g.quit }
+  const hasWindowList = addWindows(groupOfPid, known)
+  for (const group of groups.values()) {
+    if (group.kind === 'tool') nameAndJudge(group, known, hasWindowList)
   }
   return [...groups.values()]
 }
 
+/// Adds the owner, the memory, the unit and the program to a process.
+function addDetails(process, ownUser) {
+  const folder = `/proc/${process.pid}`
+  const status = read(`${folder}/status`, Parse.status)
+  if (!status) return
+  const target = status.uid === ownUser ? linkTarget(`${folder}/exe`) || '' : ''
+  Object.assign(process, status, {
+    unit: read(`${folder}/cgroup`, Parse.unit) || Parse.unit(''),
+    path: target.replace(/ \(deleted\)$/, ''),      // its file was replaced by an update
+  })
+}
+
+/// Whether a process is `pid` or was started by it, however many steps away.
+function isWithin(process, pid, all) {
+  for (let i = 0; process && i < 40; i++) {
+    if (process.pid === pid) return true
+    process = all.get(process.ppid)
+  }
+  return false
+}
+
+/// The process a helper belongs to: a parent running the same program,
+/// or one from the same folder of its own.
+/// Web views belong to whoever started them.
+function mainProcess(process, all, ownUser) {
+  for (let i = 0; i < 20; i++) {
+    const parent = all.get(process.ppid)
+    if (!parent || parent.uid !== ownUser || !parent.path || !process.path) break
+    const folder = folderOf(process.path)
+    const isSameProgram = parent.path === process.path && !Parse.isRunner(fileOf(process.path))
+    const isSameFolder = folderOf(parent.path) === folder && !SHARED_FOLDER.test(folder)
+    if (!WEB_VIEW.test(process.path) && !isSameProgram && !isSameFolder) break
+    process = parent
+  }
+  return process
+}
+
+/// Which group a process belongs to, and what a new group of that kind starts with.
+function groupFor(process, all, ownUser, known) {
+  const { comm, uid, unit } = process
+  const chore = Parse.chore(comm)
+  if (chore) return { key: 'chore:' + chore, kind: chore, name: comm }
+
+  if (process.ppid === KERNEL_PID || process.pid === KERNEL_PID) {
+    const name = comm.replace(/[/:\d].*$/, '')      // kworker/3:1 is a kworker
+    return { key: 'kernel:' + name, kind: 'system', name }
+  }
+  if (uid !== ownUser) {
+    return { key: `other:${uid}:${comm}`, kind: CONTAINER.test(unit.path) ? 'tool' : 'system', name: comm }
+  }
+  if (SYSTEM.test(comm)) return { key: 'system:' + comm, kind: 'system', name: comm }
+
+  const info = process.tty ? null : known.id(unit.ids)
+  if (info) return { key: 'app:' + info.get_id(), kind: 'tool', info, background: unit.autostart }
+
+  const main = mainProcess(process, all, ownUser)
+  const program = main.path ? fileOf(main.path) : main.comm
+  const script = Parse.isRunner(program) ? Parse.script(argumentsOf(main.pid)) : null
+  return {
+    key: `program:${main.path || main.comm}:${script || ''}`,
+    kind: 'tool',
+    name: script || program,
+    path: script ? null : main.path,
+    typed: !!main.tty,                         // started by typing it in a terminal
+  }
+}
+
+/// Gives every open window to its group. Returns whether the list could be read.
+function addWindows(groupOfPid, known) {
+  let display = null
+  let windows = null
+  try {
+    display = Display.open()
+    windows = display && display.windows()
+  } catch {
+  } finally {
+    display && display.close()
+  }
+  for (const { window, pid, names } of windows || []) {
+    const group = groupOfPid.get(pid)
+    if (!group || group.kind === 'system' || /^(chore|other):/.test(group.key)) continue
+    group.windows.push(window)
+    group.info ||= known.window(names)
+  }
+  return !!windows
+}
+
+/// Finds an app's real name, and whether it can be closed. Only a group with an id counts as an open app.
+function nameAndJudge(group, known, hasWindowList) {
+  if (!group.info && !group.typed) group.info = known.program(group.path)
+  const { info } = group
+  if (info) group.name = info.get_display_name() || group.name
+
+  // Under Wayland no app may see the others' windows.
+  // An app the desktop started counts as open there, as long as it isn't a background one.
+  const isWayland = GLib.getenv('XDG_SESSION_TYPE') === 'wayland' || !!GLib.getenv('WAYLAND_DISPLAY')
+  const isBlind = !hasWindowList || isWayland
+  const hasWindow = group.windows.length > 0
+  const isProbablyOpen = isBlind && info && info.should_show() && !group.background
+  if (!hasWindow && !isProbablyOpen) return
+
+  group.id = group.key
+  group.kind = Parse.isBrowser(group.path, info && info.get_id()) ? 'browser' : 'app'
+  if (group.kind === 'browser') {
+    group.pages = [...group.pids.keys()].filter(pid => Parse.isPage(argumentsOf(pid))).length
+  }
+  if (hasWindow) {
+    group.canClose = true
+  } else if (group.memory > HEAVY_MEMORY || group.cores > HEAVY_CORES) {
+    group.quit = info && Desktop.quitter(info.get_id().replace(/\.desktop$/, ''), group.pids)
+    group.canClose = !!group.quit
+  }
+}
+
 // ---- asking an app to close. There is no stronger option on purpose.
 
-const running = a => [...a.pids].some(([pid, start]) => (read(`/proc/${pid}/stat`, P.stat) || {}).start === start)
+const CLOSE_LOOKS = 16                         // how often to look whether it has closed
+const CLOSE_LOOK_MS = 500
 
-/// closed, background (no window, still running), open, refused (it couldn't be asked) or gone (it wasn't open any more).
-export async function close(a) {
-  if (!running(a)) return 'gone'
-  const look = f => { let d = null; try { d = Display.open(); return d && f(d) } catch { return null } finally { d && d.close() } }
+const isRunning = app => [...app.pids].some(([pid, start]) => {
+  const process = read(`/proc/${pid}/stat`, Parse.stat)
+  return (process || {}).start === start
+})
+
+/// Runs `look` with the display open. null when there is no display.
+function withDisplay(look) {
+  let display = null
+  try {
+    display = Display.open()
+    return display && look(display)
+  } catch {
+    return null
+  } finally {
+    display && display.close()
+  }
+}
+
+/// Returns what came of it:
+///   closed       it has closed
+///   background   its window is gone, but it is still running
+///   open         it is still open. It may be asking the person to save
+///   refused      it couldn't be asked
+///   gone         it wasn't open any more
+export async function close(app) {
+  if (!isRunning(app)) return 'gone'
+  const hasWindows = app.windows.length > 0
   // A window's number can pass to another app. Only windows that still belong to this one are asked.
-  const mine = d => (d.windows() || []).filter(w => a.windows.includes(w.window) && a.pids.has(w.pid)).map(w => w.window)
-  if (a.windows.length) {
-    const open = look(mine)
+  const openWindows = display => (display.windows() || [])
+    .filter(found => app.windows.includes(found.window) && app.pids.has(found.pid))
+    .map(found => found.window)
+
+  if (hasWindows) {
+    const open = withDisplay(openWindows)
     if (open && !open.length) return 'background'
-    if (!look(d => mine(d).map(w => d.askToClose(w)).some(Boolean))) return 'refused'
-  } else if (a.quit) { try { a.quit() } catch { if (running(a)) return 'refused' } } else return 'refused'
-  for (let i = 0; i < 16; i++) { await pause(500); if (!running(a)) return 'closed' }
-  if (!a.windows.length) return 'open'
-  const left = look(mine)
+    const askAll = display => openWindows(display).map(window => display.askToClose(window)).some(Boolean)
+    if (!withDisplay(askAll)) return 'refused'
+  } else if (app.quit) {
+    try {
+      app.quit()
+    } catch {
+      if (isRunning(app)) return 'refused'
+    }
+  } else {
+    return 'refused'
+  }
+
+  for (let i = 0; i < CLOSE_LOOKS; i++) {
+    await pause(CLOSE_LOOK_MS)
+    if (!isRunning(app)) return 'closed'
+  }
+  if (!hasWindows) return 'open'
+  const left = withDisplay(openWindows)
   return left && !left.length ? 'background' : 'open'
 }

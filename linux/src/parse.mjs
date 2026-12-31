@@ -1,79 +1,161 @@
-// Turning what Linux writes in /proc and elsewhere into plain values. Nothing here reads a file, so it can be tested anywhere.
+// Turns what Linux writes in /proc and elsewhere into plain values.
+// Nothing here reads a file, so all of it can be tested on any computer.
 
-/// /proc/<pid>/stat. The name is in brackets and may itself hold spaces and brackets, so it ends at the last one.
+const KB = 1024
+
+/// /proc/<pid>/stat, about one process.
+/// The name is in brackets and may itself hold spaces and brackets, so it ends at the last one.
 export function stat(text) {
-  const open = text.indexOf('('), end = text.lastIndexOf(')')
+  const open = text.indexOf('(')
+  const end = text.lastIndexOf(')')
   if (open < 0 || end < open) return null
-  const f = text.slice(end + 2).split(' ')
-  return { pid: parseInt(text), comm: text.slice(open + 1, end), state: f[0], ppid: +f[1], tty: +f[4], ticks: +f[11] + +f[12], start: +f[19] }
+  const fields = text.slice(end + 2).split(' ')
+  return {
+    pid: parseInt(text),
+    comm: text.slice(open + 1, end),           // the short name, cut at 15 letters
+    state: fields[0],
+    ppid: +fields[1],                          // the process that started it
+    tty: +fields[4],                           // the terminal it runs in, or 0
+    ticks: +fields[11] + +fields[12],          // processor time used
+    start: +fields[19],                        // when it began
+  }
 }
-const line = (text, name) => { const m = text.match(new RegExp('^' + name + ':\\s+(\\d+)', 'm')); return m ? +m[1] : null }
 
-/// Memory only this process uses, and who owns it. Shared libraries and cached files are left out.
-export const status = text => ({ uid: line(text, 'Uid'), memory: (line(text, 'RssAnon') || 0) * 1024 })
+// The number on a line such as "MemTotal:   8000 kB".
+function numberAfter(name, text) {
+  const match = text.match(new RegExp('^' + name + ':\\s+(\\d+)', 'm'))
+  return match ? +match[1] : null
+}
 
+/// /proc/<pid>/status: who owns a process, and the memory only it uses.
+/// Shared libraries and cached files are left out.
+export const status = text => ({
+  uid: numberAfter('Uid', text),
+  memory: (numberAfter('RssAnon', text) || 0) * KB,
+})
+
+/// /proc/meminfo
 export function meminfo(text) {
-  const total = line(text, 'MemTotal'), available = line(text, 'MemAvailable')
-  return total && available !== null ? { totalBytes: total * 1024, availableBytes: available * 1024 } : null
+  const total = numberAfter('MemTotal', text)
+  const available = numberAfter('MemAvailable', text)
+  if (!total || available === null) return null
+  return { totalBytes: total * KB, availableBytes: available * KB }
 }
-/// Time the processor spent, and how much of it was idle.
+
+/// /proc/stat: the time the processor spent, and how much of it was idle.
 export function cpu(text) {
-  const m = text.match(/^cpu +(.+)$/m)
-  if (!m) return null
-  const f = m[1].split(' ').map(Number)      // user nice system idle iowait irq softirq steal; guest time is already inside user
-  return { idle: f[3] + (f[4] || 0), all: f.slice(0, 8).reduce((a, b) => a + b, 0), cores: (text.match(/^cpu\d+ /gm) || []).length }
+  const match = text.match(/^cpu +(.+)$/m)
+  if (!match) return null
+  // user nice system idle iowait irq softirq steal. Guest time comes after, and is already inside user.
+  const times = match[1].split(' ').map(Number)
+  const [, , , idle, waitingForDisk] = times
+  return {
+    idle: idle + (waitingForDisk || 0),
+    all: times.slice(0, 8).reduce((sum, time) => sum + time, 0),
+    cores: (text.match(/^cpu\d+ /gm) || []).length,
+  }
 }
-/// Pages moved in and out of swap since the start.
+
+/// /proc/vmstat: pages moved in and out of swap since the start.
 export function swapped(text) {
-  const i = text.match(/^pswpin (\d+)$/m), o = text.match(/^pswpout (\d+)$/m)
-  return i && o ? +i[1] + +o[1] : null
+  const pagesIn = text.match(/^pswpin (\d+)$/m)
+  const pagesOut = text.match(/^pswpout (\d+)$/m)
+  return pagesIn && pagesOut ? +pagesIn[1] + +pagesOut[1] : null
 }
-/// Microseconds in which at least one program stood still, waiting for memory.
-export function waited(text) { const m = text.match(/^some .*total=(\d+)/m); return m ? +m[1] : null }
 
+/// /proc/pressure/memory: microseconds in which at least one program stood still, waiting for memory.
+export function waited(text) {
+  const match = text.match(/^some .*total=(\d+)/m)
+  return match ? +match[1] : null
+}
+
+/// /proc/cpuinfo: a short name for the processor.
 export function chip(text) {
-  const m = text.match(/^model name\s*:\s*(.+)$/m)
-  return m ? m[1].replace(/\s@.*$/, '').replace(/\((R|TM)\)/gi, '').replace(/ (CPU|Processor)\b/g, '').replace(/ \d+-Core$/, '').replace(/\s+/g, ' ').trim() : null
+  const match = text.match(/^model name\s*:\s*(.+)$/m)
+  if (!match) return null
+  return match[1]
+    .replace(/\s@.*$/, '')                     // "@ 1.90GHz"
+    .replace(/\((R|TM)\)/gi, '')
+    .replace(/ (CPU|Processor)\b/g, '')
+    .replace(/ \d+-Core$/, '')
+    .replace(/\s+/g, ' ')
+    .trim()
 }
 
-/// The systemd unit a process runs in. Desktops start every app in its own, which keeps an app and all its helpers together.
+/// /proc/<pid>/cgroup: the systemd unit a process runs in.
+/// Desktops start every app in its own, which keeps an app and all its helpers together.
 export function unit(cgroup) {
-  const path = (cgroup.match(/^0::(.*)$/m) || cgroup.match(/^1:name=systemd:(.*)$/m) || [])[1]
+  const newStyle = cgroup.match(/^0::(.*)$/m)
+  const [, path] = newStyle || cgroup.match(/^1:name=systemd:(.*)$/m) || []
   if (!path) return { path: '', name: '', ids: [] }
-  const parts = path.split('/').filter(Boolean), last = [...parts].reverse().find(p => /\.(scope|service)$/.test(p)) || ''
-  const plain = last.replace(/\\x([0-9a-f]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16)))
-  return { path, name: plain, autostart: /@autostart\.service$/.test(plain), ids: appIds(plain) }
-}
-/// The app's .desktop name, from names such as app-gnome-org.gnome.TextEditor-4242.scope. Best guess first.
-function appIds(name) {
-  let s = name.replace(/\.(scope|service)$/, '')
-  if (/^vte-spawn-/.test(s)) return []      // something typed in a terminal
-  const snap = s.match(/^snap\.([^.]+)\.([^.]+?)(-[0-9a-f-]{36}|-\d+)?$/)
-  if (snap) return [`${snap[1]}_${snap[2]}`]
-  const bus = s.match(/^dbus-:[\d.]+-(.+?)@.*$/)
-  if (bus) return [bus[1]]
-  if (!s.startsWith('app-')) return []
-  s = s.slice(4).replace(/@.*$/, '').replace(/-(\d+|[0-9a-f]{8,})$/, '')
-  const rest = s.replace(/^[^-]+-/, '')
-  return rest === s ? [s] : /^(gnome|flatpak|KDE|kde|xfce|cosmic|Hyprland|niri)-/.test(s) ? [rest, s] : [s, rest]
+  const parts = path.split('/').filter(Boolean)
+  const last = parts.reverse().find(part => /\.(scope|service)$/.test(part)) || ''
+  // systemd writes a "-" inside a name as "\x2d".
+  const name = last.replace(/\\x([0-9a-f]{2})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16)))
+  return { path, name, autostart: /@autostart\.service$/.test(name), ids: appIds(name) }
 }
 
-/// What a program should be called. "python3" says little, so its script is named instead.
+/// The app's .desktop name, from unit names such as app-gnome-org.gnome.TextEditor-4242.scope.
+/// Best guess first.
+function appIds(unitName) {
+  const name = unitName.replace(/\.(scope|service)$/, '')
+  if (/^vte-spawn-/.test(name)) return []      // something typed in a terminal
+  const snap = name.match(/^snap\.([^.]+)\.([^.]+?)(-[0-9a-f-]{36}|-\d+)?$/)
+  if (snap) return [`${snap[1]}_${snap[2]}`]
+  const bus = name.match(/^dbus-:[\d.]+-(.+?)@.*$/)
+  if (bus) return [bus[1]]
+  if (!name.startsWith('app-')) return []
+
+  const app = name
+    .slice('app-'.length)
+    .replace(/@.*$/, '')
+    .replace(/-(\d+|[0-9a-f]{8,})$/, '')       // the number that makes it unique
+  const withoutFirst = app.replace(/^[^-]+-/, '')
+  if (withoutFirst === app) return [app]
+  // The first word is usually the desktop that started it, but it can also be part of the name.
+  const isDesktop = /^(gnome|flatpak|KDE|kde|xfce|cosmic|Hyprland|niri)-/.test(app)
+  return isDesktop ? [withoutFirst, app] : [app, withoutFirst]
+}
+
+// ---- what a program is
+
+/// Programs that only run another one. "python3" says little, so its script is named instead.
 const RUNNERS = /^(python[\d.]*|node|nodejs|ruby|perl|java|php[\d.]*|bash|sh|gjs(-console)?|electron[\d]*)$/
 export const isRunner = name => RUNNERS.test(name)
+
+/// The script in a command line, such as train.py.
 export function script(args) {
-  const a = args.slice(1).find(x => /\.(py|js|mjs|cjs|rb|pl|jar|php|sh)$/.test(x) && !x.startsWith('-'))
-  return a ? a.slice(a.lastIndexOf('/') + 1) : null
+  const isScript = arg => /\.(py|js|mjs|cjs|rb|pl|jar|php|sh)$/.test(arg) && !arg.startsWith('-')
+  const path = args.slice(1).find(isScript)
+  return path ? path.slice(path.lastIndexOf('/') + 1) : null
 }
+
 /// Browsers put every page in a process of its own.
-export const isPage = args => (args.includes('--type=renderer') && !args.includes('--extension-process')) || (args.includes('-contentproc') && args[args.length - 1] === 'tab')
-
-const CHORES = {
-  indexing: ['localsearch-3', 'localsearch-ext', 'tracker-miner-f', 'tracker-extract', 'baloo_file', 'baloo_file_extr', 'baloorunner', 'updatedb', 'plocate-build', 'updatedb.plocat'],
-  scanning: ['clamd', 'clamscan', 'clamdscan', 'freshclam', 'clamonacc'],
-  updating: ['apt', 'apt-get', 'apt.systemd.dai', 'dpkg', 'dpkg-deb', 'unattended-upgr', 'packagekitd', 'dnf', 'dnf5', 'dnf5daemon-serv', 'dnf-automatic', 'rpm', 'pacman', 'zypper', 'snapd', 'flatpak-system-', 'fwupd', 'update-initramf', 'dracut'],
+export function isPage(args) {
+  const inChrome = args.includes('--type=renderer') && !args.includes('--extension-process')
+  const inFirefox = args.includes('-contentproc') && args[args.length - 1] === 'tab'
+  return inChrome || inFirefox
 }
-export const chore = comm => Object.keys(CHORES).find(k => CHORES[k].includes(comm)) || null
 
-const BROWSERS = /(^|[._/-])(firefox|chrome|chromium|brave|vivaldi|opera|msedge|microsoft-edge|epiphany|librewolf|zen|floorp|waterfox)([._/-]|$)/i
-export const isBrowser = (...names) => names.some(n => n && BROWSERS.test(n))
+// Work the system does by itself. The names are cut at 15 letters, the way Linux gives them.
+const CHORES = {
+  indexing: [
+    'localsearch-3', 'localsearch-ext', 'tracker-miner-f', 'tracker-extract',
+    'baloo_file', 'baloo_file_extr', 'baloorunner',
+    'updatedb', 'plocate-build', 'updatedb.plocat',
+  ],
+  scanning: ['clamd', 'clamscan', 'clamdscan', 'freshclam', 'clamonacc'],
+  updating: [
+    'apt', 'apt-get', 'apt.systemd.dai', 'dpkg', 'dpkg-deb', 'unattended-upgr', 'packagekitd',
+    'dnf', 'dnf5', 'dnf5daemon-serv', 'dnf-automatic', 'rpm', 'pacman', 'zypper',
+    'snapd', 'flatpak-system-', 'fwupd', 'update-initramf', 'dracut',
+  ],
+}
+export const chore = comm => Object.keys(CHORES).find(kind => CHORES[kind].includes(comm)) || null
+
+const BROWSER_NAMES = [
+  'firefox', 'chrome', 'chromium', 'brave', 'vivaldi', 'opera', 'msedge', 'microsoft-edge',
+  'epiphany', 'librewolf', 'zen', 'floorp', 'waterfox',
+]
+const BROWSERS = new RegExp(`(^|[._/-])(${BROWSER_NAMES.join('|')})([._/-]|$)`, 'i')
+export const isBrowser = (...names) => names.some(name => name && BROWSERS.test(name))

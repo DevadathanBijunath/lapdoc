@@ -1,21 +1,44 @@
 #!/usr/bin/env -S gjs -m
 // LapDoc for Linux. Why is my PC slow?
+//
+//   lapdoc                         opens the window
+//   lapdoc --example memory        shows made-up readings
+//   lapdoc --readings file.json    writes one set of readings and stops, for bug reports and tests
+//   lapdoc --measure busy          keeps the page moving, to measure how much work it is
 import GLib from 'gi://GLib'
 import System from 'system'
 
-const here = GLib.path_get_dirname(GLib.filename_from_uri(import.meta.url)[0])
-const option = name => { const i = ARGV.indexOf(name); return i >= 0 ? ARGV[i + 1] || null : null }
-const file = option('--readings')      // for bug reports and tests: write one set of readings and stop
-let code = 0
-if (file) {
-  const { measure } = await import('./src/reader.mjs'), { readings } = await measure(() => { })
+const NO_WINDOW = `LapDoc couldn't open its window. It needs GTK 4 and WebKitGTK 6.0 for GJS.
+  Ubuntu, Debian, Mint:  sudo apt install gjs gir1.2-gtk-4.0 gir1.2-webkit-6.0
+  Fedora:  sudo dnf install gjs gtk4 webkitgtk6.0
+`
+
+/// What comes after `name` on the command line, or null.
+function option(name) {
+  const i = ARGV.indexOf(name)
+  return i >= 0 ? ARGV[i + 1] || null : null
+}
+
+async function writeReadings(file) {
+  const { measure } = await import('./src/reader.mjs')
+  const { readings } = await measure(() => {})
   GLib.file_set_contents(file, JSON.stringify(readings, null, 1))
-} else {
-  let window = null
-  try { window = await import('./src/window.mjs') } catch (e) {
-    printerr(`LapDoc couldn't open its window. It needs GTK 4 and WebKitGTK 6.0 for GJS.\n  Ubuntu, Debian, Mint:  sudo apt install gjs gir1.2-gtk-4.0 gir1.2-webkit-6.0\n  Fedora:  sudo dnf install gjs gtk4 webkitgtk6.0\n\n${e.message}`); code = 1
+  return 0
+}
+
+async function openWindow() {
+  let window
+  try {
+    window = await import('./src/window.mjs')
+  } catch (error) {
+    printerr(`${NO_WINDOW}\n${error.message}`)
+    return 1
   }
   // Installed, everything sits in app/. In the project, the page is the one the Windows version uses.
-  if (window) code = await window.run([here + '/app', here + '/../windows/app', here + '/../bunny'], { example: option('--example'), measuring: option('--measure') })
+  const here = GLib.path_get_dirname(GLib.filename_from_uri(import.meta.url)[0])
+  const folders = [here + '/app', here + '/../windows/app', here + '/../bunny']
+  return window.run(folders, { example: option('--example'), measuring: option('--measure') })
 }
-System.exit(code)
+
+const file = option('--readings')
+System.exit(file ? await writeReadings(file) : await openWindow())
