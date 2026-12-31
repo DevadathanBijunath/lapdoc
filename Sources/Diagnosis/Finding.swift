@@ -1,5 +1,6 @@
 import Foundation
 
+/// The things that can make a computer slow, or explain why it feels slow.
 public enum Cause: String, Codable, CaseIterable, Sendable {
     case memoryFull, busyApp, busyOverall, systemBusy, browserHeavy, diskFull, hot, lowPower
     case indexing, longUptime, startupHelpers, smallMemory, oldChip
@@ -35,7 +36,9 @@ public struct Fix: Codable, Equatable, Sendable {
     /// What will happen, shown before anything does.
     public var explanation: String
     public init(_ action: Action, _ title: String, _ explanation: String) {
-        self.action = action; self.title = title; self.explanation = explanation
+        self.action = action
+        self.title = title
+        self.explanation = explanation
     }
 }
 
@@ -58,7 +61,12 @@ public struct Finding: Codable, Equatable, Identifiable, Sendable {
         /// What it takes up, such as "3.2 GB of memory". `nil` when it just has a lot open.
         public var uses: String?
         public var howLong: String?
-        init(_ a: Measurements.AppUsage, uses: String? = nil, howLong: String? = nil) { id = a.bundleID ?? a.name; name = a.name; self.uses = uses; self.howLong = howLong }
+        init(_ a: Measurements.AppUsage, uses: String? = nil, howLong: String? = nil) {
+            id = a.bundleID ?? a.name
+            name = a.name
+            self.uses = uses
+            self.howLong = howLong
+        }
     }
 }
 
