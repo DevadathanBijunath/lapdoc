@@ -9,9 +9,14 @@ runtime=50
 app=flatpak/app
 
 rm -rf flatpak
-mkdir -p flatpak
-flatpak build-init "$app" $id org.gnome.Sdk org.gnome.Platform $runtime
-mkdir -p "$app/files/bin" "$app/files/share/doc"
+mkdir -p "$app/files/bin" "$app/files/share/doc" "$app/var"
+# What "flatpak build-init" would write. That needs a gigabyte of tools, and there is nothing to compile here.
+cat > "$app/metadata" <<D
+[Application]
+name=$id
+runtime=org.gnome.Platform/x86_64/$runtime
+sdk=org.gnome.Sdk/x86_64/$runtime
+D
 cp -R deb/usr/share/applications deb/usr/share/icons "$app/files/share/"
 cp -R deb/usr/share/doc/lapdoc "$app/files/share/doc/"
 cp -R LapDoc "$app/files/share/lapdoc"
@@ -40,7 +45,7 @@ flatpak build-finish "$app" --command=lapdoc \
   --filesystem='~/.local/share/applications:ro' --filesystem='~/.local/share/icons:ro' \
   --filesystem='~/.config/autostart:ro' \
   --filesystem=xdg-pictures
-flatpak build-export flatpak/repo "$app" stable
-flatpak build-bundle --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo \
+flatpak build-export --arch=x86_64 flatpak/repo "$app" stable
+flatpak build-bundle --arch=x86_64 --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo \
   flatpak/repo downloads/LapDoc-Linux.flatpak $id stable
 ls -l downloads/LapDoc-Linux.flatpak
