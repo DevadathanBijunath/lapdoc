@@ -6,7 +6,7 @@
 
 ![Apps fall onto a bunny and squash it. Dragging Safari off lets it jump up again.](docs/demo.gif)
 
-For Mac, Windows 11 and Linux. The apps using most of your laptop land on the bunny. Bigger means it uses more. Drag one off to close it.
+For Mac, Windows 11 and Linux, with a [version for Android phones](#android) too. The apps using most of your laptop land on the bunny. Bigger means it uses more. Drag one off to close it.
 
 (The pictures use example readings.)
 
@@ -66,6 +66,18 @@ If one of the first two fits your system, take that one. The Flatpak and the App
 Many newer Linux desktops use Wayland, which doesn't let one app close another's windows. There, LapDoc can only ask some apps to quit. For the rest, it tells you to close them yourself.
 
 This is the newest version. So far it has only been tested automatically, on GitHub's Linux computers, not on a laptop somebody uses. If something looks wrong on yours, please [open an issue](https://github.com/DevadathanBijunath/lapdoc/issues). [More about the Linux version](docs/linux.md).
+
+### Android
+
+![The Android version: the start, an answer, and the page that makes a phone faster](docs/android.png)
+
+For phones where apps close by themselves or everything is slow. Android 5 or newer.
+
+1. On the phone, get `LapDoc-Android.apk` and open it.
+2. Android asks whether your browser may install apps. Allow it if you trust LapDoc.
+3. Google Play Protect may warn you, because LapDoc is not in the Play Store.
+
+It finds the main problem, helps with an app that keeps closing, and shows settings that can make the phone faster. So far it has only been tested on one phone, a Samsung with Android 12. [More about the Android version](docs/android.md).
 
 ## Build it yourself
 
@@ -133,6 +145,7 @@ New to the code? [How LapDoc works](docs/how-it-works.md) follows one check from
 - `bunny`: the original web version of the bunny. The Mac app is a port of it, and the Windows and Linux apps use it directly.
 - `windows`: the [Windows version](docs/windows.md). Linux shares its page, `windows/app`.
 - `linux`: the [Linux version](docs/linux.md), with GTK and JavaScript.
+- `android`: the [Android version](docs/android.md), in plain Java.
 - `Sources/LapDoc`: the window, the drawing, the result card and `--print`.
 
 ## Keeping watch
