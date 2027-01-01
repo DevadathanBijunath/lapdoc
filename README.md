@@ -12,7 +12,7 @@ For Mac, Windows 11 and Linux. The apps using most of your laptop land on the bu
 
 - **One answer first.** It names the main problem, says why in a sentence, and gives you one button. Everything else is folded away until you click.
 - **Honest.** "Nothing is wrong right now" and "I'm not sure" are real answers. It says how sure it is, and lists what it could not check.
-- **Safe.** It never deletes files and never force quits. It can open the right settings page, or ask an app to quit normally, and it always asks you first.
+- **Safe.** It never deletes files. It can open the right settings page, or ask an app to quit normally, and it always asks you first. If the app is still open after that, you can choose to force quit it. LapDoc warns you that unsaved work will be lost, and asks once more.
 - **It checks its own advice.** When an app you dragged off has closed, it measures again instead of assuming that helped.
 - **It can keep watch (Mac only for now).** Turn on "Tell me when it's slow" and the bunny pops up on your screen, but only when it's urgent. Tap or throw the app on its head and say yes, and the bunny kicks it out. It is off unless you turn it on.
 - **Private.** It works offline. No account, no tracking.
@@ -57,11 +57,15 @@ So far it has only been tested on one Mac, running macOS 26. If something looks 
 
 - **Ubuntu 24.04 or later, Debian 12 or later:** get `LapDoc-Linux.deb` and open it with your software app, or run `sudo apt install ./LapDoc-Linux.deb`.
 - **Fedora:** get `LapDoc-Linux.rpm` and open it with your software app, or run `sudo dnf install ./LapDoc-Linux.rpm`.
+- **Any Linux with Flatpak:** get `LapDoc-Linux.flatpak` and open it with your software app, or run `flatpak install --user ./LapDoc-Linux.flatpak`. The first time, Flatpak also fetches GNOME's shared parts from Flathub, unless you already have them.
+- **One file, nothing to install:** get `LapDoc-x86_64.AppImage`, allow it to run (usually right-click → **Properties**, then the switch for running it as a program) and open it. It is bigger, because everything it needs is inside. It works on Ubuntu 22.04 and other systems from about 2022 or newer.
 - **Something else:** get `LapDoc-Linux.tar.gz`, unpack it and run `./lapdoc` inside. It needs GJS, GTK 4 and WebKitGTK 6.0.
+
+If one of the first two fits your system, take that one. The Flatpak and the AppImage are for PCs with an Intel or AMD processor (x86-64).
 
 Many newer Linux desktops use Wayland, which doesn't let one app close another's windows. There, LapDoc can only ask some apps to quit. For the rest, it tells you to close them yourself.
 
-This is the newest version. So far it has only been tested automatically, on GitHub's Ubuntu, Fedora and Debian computers, not on a laptop somebody uses. If something looks wrong on yours, please [open an issue](https://github.com/DevadathanBijunath/lapdoc/issues). [More about the Linux version](docs/linux.md).
+This is the newest version. So far it has only been tested automatically, on GitHub's Linux computers, not on a laptop somebody uses. If something looks wrong on yours, please [open an issue](https://github.com/DevadathanBijunath/lapdoc/issues). [More about the Linux version](docs/linux.md).
 
 ## Build it yourself
 
@@ -71,7 +75,7 @@ On Windows 11, this uses the compiler that comes with Windows:
 powershell -ExecutionPolicy Bypass -File windows\build.ps1
 ```
 
-On Linux there is nothing to build: run `linux/lapdoc`. `linux/package.sh` makes the download files.
+On Linux there is nothing to build: run `linux/lapdoc`. `linux/package.sh` makes the download files, and `linux/flatpak.sh` and `linux/appimage.sh` make the other two.
 
 The rest of this page is about the Mac version. You need macOS 14 or later and Apple's free Command Line Tools (`xcode-select --install`). Xcode is not needed.
 
@@ -117,9 +121,11 @@ Add `--json` to see the raw readings, or `--card result.png` to save the picture
 - It cannot see a slow internet connection or a failing disk.
 - It cannot read the Login Items list, so it may count too few startup helpers.
 - Safari's page processes belong to macOS, not to Safari, so Safari's memory is undercounted.
-- The limits it uses are judgement calls. They are all in `Sources/Diagnosis/Diagnoser.swift`.
+- The limits it uses are judgement calls. They are in `Sources/Diagnosis/Diagnoser.swift` and `Rules.swift`.
 
 ## How it is built
+
+New to the code? [How LapDoc works](docs/how-it-works.md) follows one check from the button to the answer, and shows how to add your own.
 
 - `Sources/Diagnosis`: the rules. No system calls, so tests can use made-up readings.
 - `Sources/SystemReader`: reads the Mac. Changes nothing.
