@@ -5,6 +5,7 @@
   --caramel: #f2a33c;
   --sky: #243269;
   --ground: #1b2758;
+  --side: clamp(300px, 42vw, 420px); /* the bunny's part, the same as stageWidth() in stage.js */
   font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   color: var(--ink);
 }
@@ -33,6 +34,7 @@ body {
   margin: 0;
   height: 100%;
   overflow: hidden;
+  -webkit-user-select: none; /* the web view on Linux knows only this one */
   user-select: none;
   cursor: default;
 }
@@ -84,7 +86,7 @@ body {
 
 main {
   position: absolute;
-  inset: 0 0 0 420px;
+  inset: 0 0 0 var(--side);
   overflow-y: auto;
   display: grid;
   align-items: center;
@@ -244,7 +246,7 @@ button {
   position: fixed;
   left: 0;
   bottom: 3.4vh;
-  width: 407px;
+  width: calc(var(--side) * 0.97);
   text-align: center;
   font-size: 13px;
   margin: 0;
@@ -511,6 +513,25 @@ dialog .quiet:hover {
 
 /* ---- for people who set their computer up differently */
 
+@media (max-width: 900px) {
+  main {
+    padding: 28px 28px 28px 14px;
+  }
+  h1 {
+    font-size: 35px;
+  }
+  .start h1 {
+    font-size: 43px;
+  }
+  .start p,
+  .why,
+  .do {
+    font-size: 16px;
+  }
+  .result {
+    padding-top: max(4px, 21vh - 28px);
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   *,
   *::after {

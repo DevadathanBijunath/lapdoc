@@ -1,7 +1,8 @@
 // The bunny's side of the window: where it stands, when it is drawn, and the night sky behind it.
 'use strict'
 
-const STAGE_WIDTH = 420              // the bunny's part of the window; the words have the rest
+// The bunny's part of the window; the words have the rest. The same as --side in style.css.
+const stageWidth = () => Math.max(300, Math.min(420, innerWidth * .42))
 const SMOOTH = 1 / 60                // seconds between two steps when time is skipped
 
 const bunny = new LoadedBunny({ mood: 'sleeping', calm: calmWish.matches })
@@ -9,8 +10,8 @@ const pile = new Pile()
 
 // ---- places. The bunny counts in units of its own, from the point where it sits.
 
-const scale = () => Math.min(STAGE_WIDTH / 545, innerHeight / 815)
-const seat = () => [STAGE_WIDTH * .485, innerHeight * .885]
+const scale = () => Math.min(stageWidth() / 545, innerHeight / 815)
+const seat = () => [stageWidth() * .485, innerHeight * .885]
 function toUnits(x, y) {
   const k = scale()
   const [seatX, seatY] = seat()
@@ -20,7 +21,7 @@ function toUnits(x, y) {
 // Makes the canvas as big as it has to be, and no bigger. Returns its pixels per unit.
 function fitStage() {
   const isAnyOff = pile.items.some(item => ['held', 'aside', 'leaving'].includes(item.phase))
-  const width = state.isDragging || isAnyOff ? innerWidth : Math.min(innerWidth, STAGE_WIDTH + 90)
+  const width = state.isDragging || isAnyOff ? innerWidth : Math.min(innerWidth, stageWidth() + 90)
   const k = sharpness()
   const pixelsWide = Math.round(width * k)
   const pixelsHigh = Math.round(innerHeight * k)

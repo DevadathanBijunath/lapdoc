@@ -76,8 +76,8 @@ function open(app, folders, example, measuring) {
   const window = new Gtk.ApplicationWindow({
     application: app,
     title: 'LapDoc',
-    default_width: 1000,
-    default_height: 730,
+    default_width: 820,
+    default_height: 600,
     icon_name: APP_ID,
   })
   const setSky = makeTitleBar(window)
@@ -229,7 +229,7 @@ function makePage(folders, fromPage) {
   const nightSky = new Gdk.RGBA()
   nightSky.parse(SKIES.night[0])
   view.set_background_color(nightSky)          // until the page has loaded
-  view.set_size_request(880, 560)
+  view.set_size_request(700, 500)
 
   view.connect('context-menu', () => true)     // true means "handled", so no menu shows
   view.connect('permission-request', (_, request) => {

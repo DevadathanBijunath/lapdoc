@@ -58,7 +58,7 @@ sky() { import -window root -crop "1x1+$((X + 40))+$((Y + 90))" -depth 8 txt:- |
 # The small window is only an apology.
 big_window() {
   find_window
-  [ "${WIDTH:-0}" -ge 900 ]
+  [ "${WIDTH:-0}" -ge 700 ]
 }
 
 # ---- the parts
@@ -101,7 +101,7 @@ try_window() {
 
 # Takes the thing off the bunny's head and drops it far away.
 drag_off() {
-  local x=$((X + 203)) y=$((Y + ${GRAB:-440})) i
+  local x=$((X + 167)) y=$((Y + ${GRAB:-363})) i
   xdotool mousemove $x $y
   sleep .5
   xdotool mousedown 1

@@ -36,8 +36,8 @@ class MainWindow : Form
         BackColor = night;
         AutoScaleDimensions = new SizeF(96, 96);
         AutoScaleMode = AutoScaleMode.Dpi;
-        ClientSize = new Size(1000, 690);
-        MinimumSize = new Size(900, 600);
+        ClientSize = new Size(820, 560);
+        MinimumSize = new Size(720, 540);
         StartPosition = FormStartPosition.CenterScreen;
         Controls.Add(view);
         PaintTitle("night");
