@@ -3,7 +3,7 @@
 #
 # This runs on Debian 12, the oldest system that has the web view LapDoc needs. The file then works on
 # systems of the same age or newer. It needs: gjs gir1.2-gtk-4.0 gir1.2-webkit-6.0 librsvg2-common
-# curl file desktop-file-utils
+# curl file desktop-file-utils zsync
 set -euo pipefail
 cd "$(dirname "$0")/build"
 id=io.github.devadathanbijunath.LapDoc
@@ -108,6 +108,14 @@ fetch appimagetool https://github.com/AppImage/appimagetool/releases/download/1.
 fetch runtime https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64 \
   2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d
 chmod 755 tools/appimagetool
+
+# Where AppImageUpdate finds newer versions. The .zsync file lists the parts of the new file, so that
+# only the changed ones are downloaded. Every release needs both files. LapDoc itself never looks.
+name=LapDoc-x86_64.AppImage
+updates="gh-releases-zsync|DevadathanBijunath|lapdoc|latest|$name.zsync"
 ARCH=x86_64 tools/appimagetool --appimage-extract-and-run --no-appstream --runtime-file tools/runtime \
-  "$dir" downloads/LapDoc-x86_64.AppImage
-du -sh "$dir"; ls -l downloads/LapDoc-x86_64.AppImage
+  --updateinformation "$updates" "$dir" "downloads/$name"
+[ "$("downloads/$name" --appimage-updateinformation)" = "$updates" ]
+(cd downloads && rm -f "$name.zsync" && zsyncmake -u "$name" "$name")
+rm -f "$name.zsync"                            # appimagetool may leave its own here
+du -sh "$dir"; ls -l downloads/"$name"*

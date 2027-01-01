@@ -39,6 +39,8 @@ It carries GTK, GJS and the web view from Debian 12 with it. Two things are good
 - The web view's own safety sandbox can't be used from inside an AppImage, so it is off there. The page shows only LapDoc's own files and can't load anything from the internet. The other downloads keep the sandbox on.
 - Your system's updates don't reach the parts inside. `usr/share/doc/INCLUDED.txt` in it lists them with their versions.
 
+[AppImageUpdate](https://github.com/AppImageCommunity/AppImageUpdate) can update it, and downloads only the parts that changed. LapDoc never looks for updates by itself.
+
 If it doesn't open, your system may be missing FUSE. `./LapDoc-x86_64.AppImage --appimage-extract-and-run` works without it.
 
 ### Options

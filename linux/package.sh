@@ -6,7 +6,7 @@
 # Needs dpkg-deb, and rpmbuild for the .rpm. flatpak.sh and appimage.sh make the other two downloads.
 set -eu
 cd "$(dirname "$0")"
-version=${1:-0.8.0}
+version=${1:-0.8.1}
 id=io.github.devadathanbijunath.LapDoc
 
 # ---- the files, where they will be on the computer
