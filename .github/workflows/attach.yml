@@ -1,0 +1,28 @@
+# Adds the Linux files that a test run made to a release that is still a draft. Only runs when started by hand:
+#   gh workflow run attach.yml -f run=<number of the Linux run> -f tag=v1.2.3
+name: Attach
+on:
+  workflow_dispatch:
+    inputs:
+      run: { description: Number of the Linux run, required: true }
+      tag: { description: Tag of the draft release, required: true }
+permissions: {}
+jobs:
+  attach:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: read                            # to read the run's files
+      contents: write                          # to add them to the release
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN: ${{ inputs.run }}
+      TAG: ${{ inputs.tag }}
+    steps:
+      - run: |
+          test "$(gh release view "$TAG" --json isDraft --jq .isDraft)" = true
+          test "$(gh run view "$RUN" --json conclusion,workflowName --jq '.workflowName + " " + .conclusion')" = "Linux success"
+          gh run download "$RUN" -n downloads -n appimage -D files
+          find files -type f -exec sha256sum {} +
+          find files -type f -exec gh release upload "$TAG" --clobber {} +
