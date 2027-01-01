@@ -74,6 +74,7 @@ jobs:
       options: --privileged
     steps:
       - run: |
+          [ -d /etc/dnf ] && printf 'minrate=200k\ntimeout=10\n' >> /etc/dnf/dnf.conf      # leave a slow server quickly
           if command -v dnf; then dnf install -qy git nodejs tar xorg-x11-server-Xvfb openbox xdotool ImageMagick procps-ng dbus-daemon adwaita-icon-theme
           else apt-get update -q; apt-get install -qy --no-install-recommends ca-certificates git nodejs xvfb openbox xdotool imagemagick procps dbus adwaita-icon-theme; fi
       - uses: actions/checkout@v5
@@ -140,6 +141,7 @@ jobs:
       options: --privileged
     steps:
       - run: |
+          [ -d /etc/dnf ] && printf 'minrate=200k\ntimeout=10\n' >> /etc/dnf/dnf.conf      # leave a slow server quickly
           if command -v dnf; then dnf install -qy git nodejs tar xorg-x11-server-Xvfb openbox xdotool ImageMagick procps-ng dbus-daemon fuse3 mesa-libGL mesa-libEGL mesa-libgbm libwayland-client libwayland-server
           elif command -v pacman; then pacman -Syu --noconfirm --needed git nodejs xorg-server-xvfb openbox xdotool imagemagick procps-ng dbus fuse3 mesa ttf-dejavu
           else apt-get update -q; apt-get install -qy --no-install-recommends ca-certificates git nodejs xvfb openbox xdotool imagemagick procps dbus fuse3 libgl1 libegl1 libgbm1 libwayland-client0 libwayland-server0; fi
