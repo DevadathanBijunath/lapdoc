@@ -1,5 +1,5 @@
 #!/bin/bash
-# Makes linux/build/downloads/LapDoc-Linux.AppImage: one file with everything in it. Run package.sh first.
+# Makes linux/build/downloads/LapDoc-x86_64.AppImage: one file with everything in it. Run package.sh first.
 #
 # This runs on Debian 12, the oldest system that has the web view LapDoc needs. The file then works on
 # systems of the same age or newer. It needs: gjs gir1.2-gtk-4.0 gir1.2-webkit-6.0 librsvg2-common
@@ -39,11 +39,12 @@ $libs/gdk-pixbuf-2.0/gdk-pixbuf-query-loaders "$usr/lib/loaders/libpixbufloader-
 # ---- the libraries they need
 #
 # Every desktop has these already, and its own fit its graphics and fonts better.
+# HarfBuzz isn't one of them: Ubuntu 22.04 has one that is too old for this GTK.
 # The names follow https://github.com/AppImage/pkg2appimage/blob/master/excludelist
 own='ld-linux.*|libc|libm|libdl|libpthread|librt|libresolv|libutil|libstdc\+\+|libgcc_s'
 own+='|libX11|libX11-xcb|libxcb|libxcb-(dri2|dri3|present|sync|randr|xfixes)|libxshmfence'
 own+='|libwayland-client|libGL.*|libEGL|libOpenGL|libdrm.*|libgbm'
-own+='|libfontconfig|libfreetype|libharfbuzz|libfribidi|libexpat|libz|libzstd|libuuid|libcom_err|libgpg-error'
+own+='|libfontconfig|libfreetype|libfribidi|libexpat|libz|libzstd|libuuid|libcom_err|libgpg-error'
 find "$usr/bin" "$usr/lib" -type f \( -perm -u+x -o -name '*.so*' \) -print0 |
   xargs -0 ldd 2>/dev/null > tools/ldd.txt || true
 ldd $libs/libwebkitgtk-6.0.so.4 $libs/libgtk-4.so.1 $libs/libgjs.so.0 >> tools/ldd.txt
@@ -108,5 +109,5 @@ fetch runtime https://github.com/AppImage/type2-runtime/releases/download/202511
   2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d
 chmod 755 tools/appimagetool
 ARCH=x86_64 tools/appimagetool --appimage-extract-and-run --no-appstream --runtime-file tools/runtime \
-  "$dir" downloads/LapDoc-Linux.AppImage
-du -sh "$dir"; ls -l downloads/LapDoc-Linux.AppImage
+  "$dir" downloads/LapDoc-x86_64.AppImage
+du -sh "$dir"; ls -l downloads/LapDoc-x86_64.AppImage

@@ -58,7 +58,7 @@ So far it has only been tested on one Mac, running macOS 26. If something looks 
 - **Ubuntu 24.04 or later, Debian 12 or later:** get `LapDoc-Linux.deb` and open it with your software app, or run `sudo apt install ./LapDoc-Linux.deb`.
 - **Fedora:** get `LapDoc-Linux.rpm` and open it with your software app, or run `sudo dnf install ./LapDoc-Linux.rpm`.
 - **Any Linux with Flatpak:** get `LapDoc-Linux.flatpak` and open it with your software app, or run `flatpak install --user ./LapDoc-Linux.flatpak`. The first time, Flatpak also fetches GNOME's shared parts from Flathub, unless you already have them.
-- **One file, nothing to install:** get `LapDoc-Linux.AppImage`, allow it to run (usually right-click → **Properties**, then the switch for running it as a program) and open it. It is bigger, because everything it needs is inside. It works on systems from about 2023 or newer.
+- **One file, nothing to install:** get `LapDoc-x86_64.AppImage`, allow it to run (usually right-click → **Properties**, then the switch for running it as a program) and open it. It is bigger, because everything it needs is inside. It works on Ubuntu 22.04 and other systems from about 2022 or newer.
 - **Something else:** get `LapDoc-Linux.tar.gz`, unpack it and run `./lapdoc` inside. It needs GJS, GTK 4 and WebKitGTK 6.0.
 
 If one of the first two fits your system, take that one. The Flatpak and the AppImage are for PCs with an Intel or AMD processor (x86-64).

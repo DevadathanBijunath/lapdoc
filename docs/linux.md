@@ -39,7 +39,7 @@ It carries GTK, GJS and the web view from Debian 12 with it. Two things are good
 - The web view's own safety sandbox can't be used from inside an AppImage, so it is off there. The page shows only LapDoc's own files and can't load anything from the internet. The other downloads keep the sandbox on.
 - Your system's updates don't reach the parts inside. `usr/share/doc/INCLUDED.txt` in it lists them with their versions.
 
-If it doesn't open, your system may be missing FUSE. `./LapDoc-Linux.AppImage --appimage-extract-and-run` works without it.
+If it doesn't open, your system may be missing FUSE. `./LapDoc-x86_64.AppImage --appimage-extract-and-run` works without it.
 
 ### Options
 
@@ -77,4 +77,4 @@ It uses up to 400 MB of memory, nearly all of it for the web view and shared wit
 
 ## Tests
 
-`node linux/test/test.mjs` tests the parts that need no Linux. `linux/test/on-linux.sh` opens the real window on a stand-in screen, drags a stand-in app off the bunny and checks that it closed. GitHub runs both for every change, on Ubuntu, Fedora and Debian, with the same files people download. The Flatpak is tested on Ubuntu, and the AppImage on Ubuntu, Debian, Fedora and Arch.
+`node linux/test/test.mjs` tests the parts that need no Linux. `linux/test/on-linux.sh` opens the real window on a stand-in screen, drags a stand-in app off the bunny and checks that it closed. GitHub runs both for every change, on Ubuntu, Fedora and Debian, with the same files people download. The Flatpak is tested on Ubuntu, and the AppImage on Ubuntu, Debian, Fedora and Arch, without internet.
