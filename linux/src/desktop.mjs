@@ -260,8 +260,7 @@ function runCommand(argv) {
   const isGnome = /GNOME|Unity/.test(GLib.getenv('XDG_CURRENT_DESKTOP') || '')
   if (program === 'gnome-control-center' && !isGnome) return false
   try {
-    if (Host.isBoxed) Host.openOnHost(argv)
-    else startProgram(argv)
+    startProgram(argv)
     return true
   } catch {
     return false
@@ -282,7 +281,7 @@ function launchHostApp(id) {
   const app = allApps().find(found => found.get_id() === id + '.desktop')
   if (!app) return false
   // Without the places for files, such as %U. Flatpak marks those with @@.
-  Host.openOnHost(app.command.filter(word => !/^(%\w|@@u?)$/.test(word)))
+  Host.runOnHost(app.command.filter(word => !/^(%\w|@@u?)$/.test(word)))
   return true
 }
 
@@ -313,7 +312,8 @@ function startContext() {
   return context
 }
 
-function startProgram(argv) {
+export function startProgram(argv) {
+  if (Host.isBoxed) return Host.runOnHost(argv)
   const launcher = new Gio.SubprocessLauncher({ flags: Gio.SubprocessFlags.NONE })
   if (isAppImage) APPIMAGE_SETTINGS.forEach(name => launcher.unsetenv(name))
   fromHome(() => launcher.spawnv(argv))

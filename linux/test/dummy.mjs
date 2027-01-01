@@ -4,6 +4,7 @@
 //   plain    closes when asked
 //   refuse   says no the first time
 //   hide     hides instead of closing
+//   frozen   hangs when asked, like an app that crashed halfway
 import Gio from 'gi://Gio'
 import GLib from 'gi://GLib'
 import Gtk from 'gi://Gtk?version=4.0'
@@ -17,6 +18,7 @@ GLib.set_prgname(APP_ID)
 const app = new Gtk.Application({ application_id: APP_ID, flags: Gio.ApplicationFlags.DEFAULT_FLAGS })
 
 function asked() {
+  while (how === 'frozen') GLib.usleep(1e6)
   const saysNo = how === 'refuse' && timesAsked++ === 0
   if (!saysNo) app.quit()
 }

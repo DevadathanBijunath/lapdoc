@@ -2,7 +2,7 @@
 # Tries LapDoc on a Linux computer that nobody is using, with stand-in screens.
 # GitHub runs this: see .github/workflows/linux.yml.
 #
-#   on-linux.sh closing   asks a test window to close, in three ways
+#   on-linux.sh closing   asks a test window to close, in four ways
 #   on-linux.sh window    opens the window with example readings
 #   on-linux.sh real      drags the test window off the bunny, and saves the picture
 #   on-linux.sh cost      how much of the processor LapDoc itself needs
@@ -72,6 +72,10 @@ try_closing() {
   end $pid
   dummy hide
   check "an app may stay in the background" $run_test background
+  end $pid
+  dummy frozen
+  check "a frozen app can be forced to quit, but only after asking" $run_test open --force
+  check "it is really gone" bash -c "! kill -0 $pid 2>/dev/null"
   end $pid
 }
 

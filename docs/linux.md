@@ -6,7 +6,8 @@ The same idea as on the Mac and Windows: one button, one plain answer, the bunny
 
 ## What it can and can't do
 
-- It never force quits, deletes a file or changes a setting. It can ask an app to close, or open your system monitor or settings. It asks you first.
+- It never deletes a file or changes a setting. It can ask an app to close, or open your system monitor or settings. It asks you first.
+- If an app is still open after it was asked to close, you can choose to force quit it. LapDoc warns you that unsaved work will be lost, and asks once more.
 - Under X11, it can ask any app with a window to close, the same as pressing its X.
 - Under Wayland, no app may see or close another app's windows. LapDoc can still ask apps that offer a Quit command to others, as many GNOME apps do, and apps that still use X11. For the rest it tells you to close them yourself.
 - "Nothing is wrong right now" and "I'm not sure" are real answers. A reading that failed is never treated as fine.

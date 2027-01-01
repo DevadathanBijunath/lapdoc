@@ -1,7 +1,8 @@
 // gjs -m linux/test/closing.mjs <expected> [second expected]
+// With --force at the end, an app that stays open is then forced to quit.
 // Finds the test window from dummy.mjs, checks what was read about it, and asks it to close.
 import System from 'system'
-import { measure, close } from '../src/reader.mjs'
+import { measure, close, forceQuit } from '../src/reader.mjs'
 
 const DUMMY_MEMORY = 1.25 * 2 ** 30            // what it holds, and a little of its own
 const ALLOWED = 0.2 * 2 ** 30
@@ -11,7 +12,7 @@ function fail(why) {
   System.exit(1)
 }
 
-for (const wanted of ARGV) {
+for (const wanted of ARGV.filter(word => word !== '--force')) {
   let beats = 0
   const { apps, readings } = await measure(() => beats++)
   const { memory, cpu, disk, uptimeDays } = readings
@@ -26,9 +27,15 @@ for (const wanted of ARGV) {
   }
   if (Math.abs(dummy.memory - DUMMY_MEMORY) > ALLOWED) fail('its memory is ' + dummy.memory)
   if (!dummy.canClose) fail("it can't be asked")
+  if (await forceQuit(dummy) !== 'refused') fail('it may not be forced before it was asked')
 
   const how = await close(dummy)
   if (how !== wanted) fail(`it said ${how}, wanted ${wanted}`)
+  if (how === 'open' && ARGV.includes('--force')) {
+    const forced = await forceQuit(dummy)
+    if (forced !== 'closed') fail(`force quit said ${forced}`)
+    print('ok  force quit')
+  }
   print(`ok  ${dummy.windows.length ? 'window' : 'Quit'}: ${how}`)
 }
 System.exit(0)

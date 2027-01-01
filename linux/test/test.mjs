@@ -204,7 +204,7 @@ test('the disk as df tells it', () => {
   is(P.disks(''), [])
 })
 
-test('nothing is ever forced', () => {
+test('the answer never suggests a force quit', () => {
   for (const e of R.EXAMPLES)
     for (const f of all(diagnoseExample(e)))
       yes(

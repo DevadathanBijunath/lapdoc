@@ -409,18 +409,22 @@ function nameAndJudge(group, known, hasWindowList) {
   }
 }
 
-// ---- asking an app to close. There is no stronger option on purpose.
+// ---- asking an app to close
 
 const CLOSE_LOOKS = 16                         // how often to look whether it has closed
 const CLOSE_LOOK_MS = 500
 
-function isRunning(app) {
+/// The numbers of an app's processes that are still running. A number that passed to another program
+/// doesn't count.
+function runningIn(app) {
   if (Host.isBoxed) Host.look()
-  return [...app.pids].some(([pid, start]) => {
+  return [...app.pids].filter(([pid, start]) => {
     const process = read(`/proc/${pid}/stat`, Parse.stat)
-    return (process || {}).start === start
-  })
+    const isDead = !process || /^[ZX]/.test(process.state)      // stopped, and only not tidied up yet
+    return !isDead && process.start === start
+  }).map(([pid]) => pid)
 }
+const isRunning = app => runningIn(app).length > 0
 
 /// Runs `look` with the display open. null when there is no display.
 function withDisplay(look) {
@@ -468,7 +472,29 @@ export async function close(app) {
     await pause(CLOSE_LOOK_MS)
     if (!isRunning(app)) return 'closed'
   }
-  if (!hasWindows) return 'open'
-  const left = withDisplay(openWindows)
-  return left && !left.length ? 'background' : 'open'
+  const left = hasWindows ? withDisplay(openWindows) : null
+  if (left && !left.length) return 'background'
+  app.mayForce = true
+  return 'open'
+}
+
+// ---- force quit: only after an app was asked to close and is still open, and only when the person says so
+
+const FORCE_LOOKS = 6
+
+/// First the ordinary signal to stop, which lets a program tidy up. A frozen one doesn't hear that,
+/// so three seconds later comes the one nothing can ignore.
+/// Returns closed, gone (it wasn't running any more), refused (it wasn't asked to close first) or open.
+export async function forceQuit(app) {
+  if (!runningIn(app).length) return 'gone'
+  if (!app.mayForce) return 'refused'
+  for (const signal of ['TERM', 'KILL']) {
+    const pids = runningIn(app).map(String)
+    if (pids.length) Desktop.startProgram(['sh', '-c', 'kill -s "$@"', 'sh', signal, ...pids])
+    for (let i = 0; i < FORCE_LOOKS; i++) {
+      await pause(CLOSE_LOOK_MS)
+      if (!runningIn(app).length) return 'closed'
+    }
+  }
+  return 'open'
 }

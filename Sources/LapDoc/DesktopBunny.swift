@@ -35,6 +35,8 @@ import SystemReader
     private var waiting: Task<Void, Never>?
     private var ignored = 0.0
     private var isReading = false
+    /// An app was asked to quit, and there is no news yet. One that stays open doesn't keep the bunny here.
+    private var isWaitingForApp = false
     private var lastRead = -Double.infinity
     /// Reads again, or leaves, after a while.
     private var next: Task<Void, Never>?
@@ -84,7 +86,7 @@ import SystemReader
         // Behind a locked or covered screen it may still come out, until its news is old.
         if !stage.isVisible { return now - lastRead > Self.stale }
         let hasCompany =
-            stage.isBusy || stage.isPointedAt || stage.asked != nil || isReading || stage.measuring != nil
+            stage.isBusy || stage.isPointedAt || isWaitingForApp || isReading || stage.measuring != nil
         ignored = hasCompany ? 0 : ignored + 1
         return ignored >= Self.waits
     }
@@ -138,6 +140,7 @@ import SystemReader
         stage.close()
         apps = []
         isCovered = false
+        isWaitingForApp = false
         isLocked = false
         isAsleep = false
     }
@@ -284,6 +287,7 @@ import SystemReader
     /// They said yes. The app is asked to quit, and nothing flies until it really has.
     func agreed(_ load: Load) {
         guard case .quitApp(let id, let name) = load.fix.action else { return }
+        isWaitingForApp = true
         guard example == nil else {
             closedExamples.insert(id)
             Task {
@@ -295,6 +299,7 @@ import SystemReader
         Quitter.ask(id, name) { [weak self] news in self?.hear(news, id, name) }
     }
     private func hear(_ news: Leaving.News, _ id: String, _ name: String) {
+        isWaitingForApp = false
         switch news {
         case .closed:
             forget(id)
@@ -303,8 +308,16 @@ import SystemReader
             after(8) { $0.read() }
         case .stillOpen:
             stage.stayed(id)
-            stage.say(Quitter.stillOpen(name))
+            stage.offerForce(name) { [weak self] in self?.force(id, name) }
             Quitter.say(Quitter.stillOpen(name))
+        }
+    }
+    /// They said yes twice: to closing it, and after it stayed open, to forcing it.
+    func force(_ id: String, _ name: String) {
+        Quitter.force(id) { [weak self] isGone in
+            if isGone { return self?.hear(.closed, id, name) ?? () }
+            self?.stage.stayed(id)
+            self?.stage.say(Quitter.couldNotForce(name))
         }
     }
 

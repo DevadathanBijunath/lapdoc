@@ -275,7 +275,7 @@ button {
   margin-top: 14px;
   scroll-margin-top: 60px;
 }
-.row + .note + .links {
+.row + .note + .force + .links {
   margin-top: 24px;
 }
 .link.more {
@@ -375,6 +375,10 @@ b {
   font-size: 13px;
   font-weight: 600;
   text-align: left;
+}
+.force {
+  display: block;
+  margin-top: 10px;
 }
 .inner:hover {
   background: #1e2b5c26;

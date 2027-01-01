@@ -51,6 +51,7 @@ static class Native
 
     public const int ProcessInformation = 5;
     public const uint QueryLimited = 0x1000;
+    public const uint Terminate = 0x0001;
 
     [DllImport("ntdll.dll")]
     public static extern int NtQuerySystemInformation(int kind, IntPtr buffer, int size, out int needed);
@@ -60,6 +61,9 @@ static class Native
 
     [DllImport("kernel32.dll")]
     public static extern bool CloseHandle(IntPtr h);
+
+    [DllImport("kernel32.dll")]
+    public static extern bool TerminateProcess(IntPtr h, uint exitCode);
 
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
     public static extern bool QueryFullProcessImageName(

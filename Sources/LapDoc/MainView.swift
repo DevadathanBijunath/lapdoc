@@ -16,6 +16,7 @@ struct MainView: View {
     @Environment(\.accessibilityReduceMotion) private var still
     @State private var asking: Question?
     @State private var kicking: Load?
+    @State private var forcing: Model.Stuck?
     @State private var showCard = false
     @ObservedObject private var watching = Watching.shared
     @Environment(\.openWindow) private var openWindow
@@ -73,6 +74,7 @@ struct MainView: View {
         .onChange(of: still) { _, on in keeper.setCalm(on) }
         .onChange(of: model.phase) { _, phase in
             kicking = nil
+            forcing = nil
             keeper.show(phase)
             if case .done = phase { tryIt() }
         }
@@ -96,6 +98,19 @@ struct MainView: View {
             Button("Not Now", role: .cancel) { if let t = q.thing { keeper.putBack(t) } }
         } message: {
             Text($0.fix.explanation)
+        }
+        .onChange(of: model.stuck) { _, stuck in
+            if stuck == nil { forcing = nil }  // it closed by itself meanwhile
+        }
+        .alert(
+            "Force Quit \(forcing?.name ?? "")?",
+            isPresented: Binding(get: { forcing != nil }, set: { if !$0 { forcing = nil } }),
+            presenting: forcing
+        ) { app in
+            Button("Force Quit", role: .destructive) { force(app) }
+            Button("Not Now", role: .cancel) {}
+        } message: {
+            Text(Quitter.forceWarning($0.name))
         }
         .sheet(isPresented: $showCard) {
             if case .done(let d) = model.phase {
@@ -124,6 +139,11 @@ struct MainView: View {
         }
         keeper.brace(id)
         model.perform(q.fix) { $0 == .closed ? keeper.closed(id) : keeper.stayed(id) }
+    }
+
+    private func force(_ app: Model.Stuck) {
+        keeper.brace(app.id)
+        model.force(app) { $0 == .closed ? keeper.closed(app.id) : keeper.stayed(app.id) }
     }
 
     /// Next to the app it is about.
@@ -169,6 +189,13 @@ struct MainView: View {
             } else {
                 agree(Question(fix: l.fix, thing: l.id))
             }
+            guard act == "force" else { return }
+            try? await Task.sleep(for: .seconds(Leaving.patience + 2))
+            forcing = model.stuck
+            try? await Task.sleep(for: .seconds(3))
+            guard let app = forcing else { return }
+            forcing = nil
+            force(app)
         }
     }
 
@@ -186,8 +213,10 @@ struct MainView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .transition(.turn)
         case .done(let d):
-            ResultView(d: d, ask: { asking = Question(fix: $0, thing: nil) }, share: { showCard = true })
-                .transition(.turn)
+            ResultView(d: d, ask: { asking = Question(fix: $0, thing: nil) }, share: { showCard = true },
+                force: { forcing = $0 }
+            )
+            .transition(.turn)
         }
     }
 

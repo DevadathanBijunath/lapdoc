@@ -5,7 +5,7 @@ import GLib from 'gi://GLib'
 import Gdk from 'gi://Gdk?version=4.0'
 import Gtk from 'gi://Gtk?version=4.0'
 import WebKit from 'gi://WebKit?version=6.0'
-import { measure, close, sandboxBlocked } from './reader.mjs'
+import { measure, close, forceQuit, sandboxBlocked } from './reader.mjs'
 import { openPlace, installed } from './desktop.mjs'
 import { APP_ID } from './host.mjs'
 
@@ -128,18 +128,19 @@ function open(app, folders, example, measuring) {
     say({ kind: 'readings', readings })
   }
 
-  async function closeOne(id) {
+  /// `ask` is close or forceQuit. `kind` is what the page hears.
+  async function closeOne(id, ask, kind) {
     const wanted = apps.find(found => found.id && found.id === id)
     let how = 'gone'
     if (wanted) {
       try {
-        how = await close(wanted)
+        how = await ask(wanted)
       } catch (error) {
         how = 'open'
         console.error('close: ' + error.message)
       }
     }
-    say({ kind: 'closed', id, how })
+    say({ kind, id, how })
   }
 
   /// The only things the page can ask for.
@@ -155,7 +156,8 @@ function open(app, folders, example, measuring) {
       const text = openPlace(String(message.what))
       if (text) say({ kind: 'said', text })
     },
-    close: message => closeOne(message.id),
+    close: message => closeOne(message.id, close, 'closed'),
+    force: message => closeOne(message.id, forceQuit, 'forced'),
     save: message => save(window, String(message.png || ''), text => say({ kind: 'said', text })),
   }
   fromPage.connect('script-message-received::lapdoc', (_, value) => {

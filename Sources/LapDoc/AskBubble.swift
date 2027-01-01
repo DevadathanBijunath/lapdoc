@@ -49,6 +49,40 @@ struct AskBubble: View {
     }
 }
 
+/// A note with two buttons. "No" is the strong one: a "yes" here can lose somebody's work.
+struct AskNote: View {
+    var title: String?
+    let words: String
+    let yes: String
+    let no: String
+    let answer: (Bool) -> Void
+    var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            if let title {
+                Text(title)
+                    .font(.system(size: 16, weight: .bold))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+            }
+            Text(words)
+                .font(.system(size: 13, weight: title == nil ? .semibold : .regular))
+                .lineSpacing(2)
+                .foregroundStyle(title == nil ? Look.ink : Look.soft)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 8) {
+                Button(no) { answer(false) }.buttonStyle(NoteButton(main: true))
+                Button(yes) { answer(true) }.buttonStyle(NoteButton())
+            }
+            .padding(.top, 8)
+        }
+        .padding(.horizontal, 17)
+        .padding(.vertical, 14)
+        .frame(width: AskBubble.size.width, alignment: .leading)
+        .modifier(Paper())
+        .accessibilityElement(children: .contain)
+    }
+}
+
 struct NoteButton: ButtonStyle {
     var main = false
     func makeBody(configuration c: Configuration) -> some View {

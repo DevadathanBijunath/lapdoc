@@ -17,6 +17,7 @@ function check(because = '') {
   state.phase = 'checking'
   state.reason = because
   state.note = ''
+  state.stuck = null
   live.beats = []
   live.last = performance.now()
   live.length = exampleName ? EXAMPLE_BEATS * BEAT_MS / 1000 : 6
@@ -141,6 +142,9 @@ askBox.addEventListener('close', () => {
   const { fix, thing } = asked
   if (saidYes && fix.action === 'close') {
     closeApp(fix)
+  } else if (saidYes && fix.action === 'force') {
+    say(`Stopping ${nameOf(fix.id)}…`)
+    send({ do: 'force', id: fix.id })
   } else {
     if (saidYes) send({ do: 'open', what: fix.action })
     if (thing) pile.putBack(thing)
@@ -164,6 +168,19 @@ function closeApp(fix) {
   send({ do: 'close', id: fix.id })
 }
 
+// The last resort. LapDoc never suggests it: the button for it only shows after an app was asked to close,
+// and is still open. The program around the page checks that too.
+function askToForce(id) {
+  const name = nameOf(id)
+  askFirst({
+    action: 'force',
+    id,
+    title: `Force quit ${name}`,
+    explanation: `This stops ${name} at once, without asking it. You will lose anything you haven't saved in it. ` +
+      'Look at its window first: it may only be waiting for your answer.',
+  }, null)
+}
+
 function nameOf(id) {
   const load = loads.get(id)
   if (load && load.name) return load.name
@@ -184,9 +201,16 @@ function heardClosed(id, how, because) {
     setTimeout(() => check(because || `${name} has closed, so I checked again.`), 1600)
   } else {
     pile.putBack(id)
-    say(whyNotClosed(name, how))
+    say(whyNotClosed(name, how), how === 'open' ? id : null)
   }
   stir()
+}
+
+function heardForced(id, how) {
+  const name = nameOf(id)
+  if (how === 'closed') heardClosed(id, how, `${name} was stopped, so I checked again.`)
+  else if (how === 'gone') heardClosed(id, how)
+  else say(`I couldn't stop ${name}. Restarting your PC will close it.`)
 }
 
 function whyNotClosed(name, how) {
@@ -208,6 +232,7 @@ const heard = {
   beat: message => { if (state.phase === 'checking') heardBeat(message) },
   readings: message => { if (state.phase === 'checking') finish(message.readings) },
   closed: message => heardClosed(message.id, message.how),
+  forced: message => heardForced(message.id, message.how),
   said: message => say(message.text),
   icons: message => {
     for (const id in message.icons) {

@@ -162,7 +162,10 @@ class MainWindow : Form
                 OpenPlace(message["what"] as string);
                 break;
             case "close":
-                CloseApp(message["id"] as string);
+                CloseApp(message["id"] as string, Closer.Ask, "closed");
+                break;
+            case "force":
+                CloseApp(message["id"] as string, Closer.Force, "forced");
                 break;
             case "save":
                 // After this event, or the page would freeze behind the window.
@@ -211,12 +214,13 @@ class MainWindow : Form
         }
     }
 
-    void CloseApp(string id)
+    /// `ask` is Closer.Ask or Closer.Force. `kind` is what the page hears.
+    void CloseApp(string id, Func<App, string> ask, string kind)
     {
         var app = apps.FirstOrDefault(a => a.Id != null && a.Id == id);
         if (app == null)
         {
-            Say(Reader.Map("kind", "closed", "id", id, "how", "gone"));
+            Say(Reader.Map("kind", kind, "id", id, "how", "gone"));
             return;
         }
         Work(() =>
@@ -224,13 +228,13 @@ class MainWindow : Form
             string how;
             try
             {
-                how = Closer.Ask(app);
+                how = ask(app);
             }
             catch (Exception)
             {
                 how = "open";
             }
-            Later(Reader.Map("kind", "closed", "id", id, "how", how));
+            Later(Reader.Map("kind", kind, "id", id, "how", how));
         });
     }
 

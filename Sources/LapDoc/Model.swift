@@ -10,6 +10,12 @@ import SystemReader
     @Published var machine: String?
     /// Result of the last fix, in plain words.
     @Published var note: String?
+    /// An app that was asked to quit and is still open. Only this one may be forced.
+    @Published var stuck: Stuck?
+    struct Stuck: Equatable {
+        let id: String
+        let name: String
+    }
     /// An app picked from the menu to be kicked out. The window asks.
     @Published var picked: Load?
     let live = Live()
@@ -26,6 +32,7 @@ import SystemReader
     func check(because: String? = nil) {
         guard phase != .checking else { return }
         note = nil
+        stuck = nil
         live.start(length: example == nil ? 6 : 3.6, example: example?.readings(without: closedExamples))
         withAnimation(.easeInOut(duration: 0.6)) { phase = .checking }
         Task {
@@ -50,10 +57,11 @@ import SystemReader
         guard phase != .checking else { return }
         machine = Self.describe(m)
         note = nil
+        stuck = nil
         phase = .done(d)
     }
 
-    /// Runs only after the person confirmed. The strongest thing here is a normal, refusable quit request.
+    /// Runs only after the person confirmed. An app is asked to quit the normal way, and can refuse.
     /// `news` hears whether an app that was asked to quit really did.
     func perform(_ fix: Fix, news: @escaping (Leaving.News) -> Void = { _ in }) {
         switch fix.action {
@@ -65,6 +73,20 @@ import SystemReader
             NSWorkspace.shared.open(
                 URL(fileURLWithPath: "/System/Applications/Utilities/Activity Monitor.app"))
         case .advice: break
+        }
+    }
+
+    /// Runs only after the person confirmed, for an app that was asked and didn't quit.
+    func force(_ app: Stuck, news: @escaping (Leaving.News) -> Void) {
+        stuck = nil
+        note = "Stopping \(app.name)…"
+        Quitter.force(app.id) { [weak self] isGone in
+            news(isGone ? .closed : .stillOpen)
+            if isGone {
+                self?.checkAgain("\(app.name) was stopped, so I checked again.")
+            } else {
+                self?.note = Quitter.couldNotForce(app.name)
+            }
         }
     }
 
@@ -82,6 +104,7 @@ import SystemReader
 
     private func quit(_ id: String, _ name: String, _ news: @escaping (Leaving.News) -> Void) {
         note = "Asked \(name) to quit…"
+        stuck = nil
         if example != nil {
             Task {
                 try? await Task.sleep(for: .seconds(0.9))
@@ -94,8 +117,12 @@ import SystemReader
         Quitter.ask(id, name) { [weak self] n in
             news(n)
             switch n {
-            case .closed: self?.checkAgain("\(name) has closed, so I checked again.")
-            case .stillOpen: self?.note = Quitter.stillOpen(name)
+            case .closed:
+                self?.stuck = nil
+                self?.checkAgain("\(name) has closed, so I checked again.")
+            case .stillOpen:
+                self?.note = Quitter.stillOpen(name)
+                self?.stuck = Stuck(id: id, name: name)
             }
         }
     }

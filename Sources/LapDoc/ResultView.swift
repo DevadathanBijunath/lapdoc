@@ -8,6 +8,8 @@ struct ResultView: View {
     let d: Diagnosis
     let ask: (Fix) -> Void
     let share: () -> Void
+    /// Asks before an app is forced to quit.
+    let force: (Model.Stuck) -> Void
     @State private var showMore = false
     @State private var showDetails = false
     @State private var open: String?
@@ -96,6 +98,11 @@ struct ResultView: View {
                 .font(.system(size: 14, weight: .semibold))
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 14)
+        }
+        if let stuck = model.stuck {
+            Button("Force Quit \(stuck.name)…") { force(stuck) }
+                .buttonStyle(PanelButton())
+                .padding(.top, 10)
         }
     }
 

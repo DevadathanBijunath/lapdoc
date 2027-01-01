@@ -2,8 +2,8 @@
 // It is allowed to run a command outside the box, on the "host". This file asks the host what it needs.
 // Everywhere else isBoxed is false, and nothing here is used.
 //
-// It only reads. The two things that open an app are openOnHost() and hasProgram(), for the buttons
-// that open your settings.
+// It only reads. The one thing that does more is runOnHost(). It opens your settings, and stops an app
+// you chose to force quit.
 import Gio from 'gi://Gio'
 import GLib from 'gi://GLib'
 import * as Parse from './parse.mjs'
@@ -43,7 +43,7 @@ function ask(script, ...args) {
 
 export const hasProgram = name => !!ask('command -v "$1"', name)
 
-export function openOnHost(argv) {
+export function runOnHost(argv) {
   Gio.Subprocess.new(onHost(argv), Gio.SubprocessFlags.NONE)
 }
 

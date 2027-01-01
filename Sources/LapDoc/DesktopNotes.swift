@@ -40,10 +40,35 @@ extension DesktopStage {
             .modifier(Paper())
             .onTapGesture { [weak self] in self?.closeNote() }
         put(view, size: nil, keyboard: false, by: nil)
+        leaveNote(after: seconds)
+    }
+    private func leaveNote(after seconds: Double) {
         noteLeaves = Task { [weak self] in
             try? await Task.sleep(for: .seconds(seconds))
             if !Task.isCancelled { self?.closeNote() }
         }
+    }
+
+    /// An app was asked to quit and is still open. The first note only offers to force it, the second one asks.
+    func offerForce(_ name: String, _ force: @escaping () -> Void) {
+        guard isShown, question == nil else { return }
+        let offer = AskNote(words: Quitter.stillOpen(name), yes: "Force quit…", no: "OK") { [weak self] yes in
+            self?.closeNote()
+            if yes { self?.askForce(name, force) }
+        }
+        put(offer, size: nil, keyboard: false, by: nil)
+        leaveNote(after: 20)
+    }
+    func askForce(_ name: String, _ force: @escaping () -> Void) {
+        guard isShown, question == nil else { return }
+        let words = Quitter.forceWarning(name)
+        let sure = AskNote(title: "Force quit \(name)?", words: words, yes: "Force quit", no: "Not now") {
+            [weak self] yes in
+            self?.closeNote()
+            if yes { force() }
+        }
+        put(sure, size: nil, keyboard: false, by: nil)
+        leaveNote(after: 40)
     }
 
     /// Next to the item it is about, or next to the bunny's head. On the right if there is room.

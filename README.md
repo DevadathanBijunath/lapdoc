@@ -12,7 +12,7 @@ For Mac, Windows 11 and Linux. The apps using most of your laptop land on the bu
 
 - **One answer first.** It names the main problem, says why in a sentence, and gives you one button. Everything else is folded away until you click.
 - **Honest.** "Nothing is wrong right now" and "I'm not sure" are real answers. It says how sure it is, and lists what it could not check.
-- **Safe.** It never deletes files and never force quits. It can open the right settings page, or ask an app to quit normally, and it always asks you first.
+- **Safe.** It never deletes files. It can open the right settings page, or ask an app to quit normally, and it always asks you first. If the app is still open after that, you can choose to force quit it. LapDoc warns you that unsaved work will be lost, and asks once more.
 - **It checks its own advice.** When an app you dragged off has closed, it measures again instead of assuming that helped.
 - **It can keep watch (Mac only for now).** Turn on "Tell me when it's slow" and the bunny pops up on your screen, but only when it's urgent. Tap or throw the app on its head and say yes, and the bunny kicks it out. It is off unless you turn it on.
 - **Private.** It works offline. No account, no tracking.

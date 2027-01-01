@@ -176,7 +176,7 @@ test('the pile holds five at most, biggest first, without parts of Windows', () 
   yes(d.pile.slice(2).every((p, i) => p.share <= d.pile[i + 1].share), 'order')
 })
 
-test('only things with an id can be closed, and nothing is ever forced', () => {
+test('only things with an id can be closed, and force quit is never suggested', () => {
   const allowed = ['close', 'storage', 'battery', 'startup', 'taskManager', 'advice']
   for (const name of R.EXAMPLES) {
     for (const { fix } of all(diagnoseExample(name))) {

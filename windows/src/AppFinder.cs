@@ -16,6 +16,10 @@ class App
     /// Roughly how many pages a browser has open.
     public int Pages;
     public List<uint> Pids = new List<uint>();
+    /// When each of those started. Windows uses process ids again, and this tells them apart.
+    public Dictionary<uint, long> Started = new Dictionary<uint, long>();
+    /// It was asked to close and is still open.
+    public bool MayForce;
     public List<IntPtr> Windows = new List<IntPtr>();
 }
 
@@ -78,6 +82,7 @@ static class AppFinder
             app.Cores += UsedSince(before, p) / UnitsPerSecond / seconds;
             app.Memory += p.Private;
             app.Pids.Add(p.Pid);
+            app.Started[p.Pid] = p.Started;
             owner[p.Pid] = app;
         }
         AddWindows(owner);
@@ -207,7 +212,7 @@ static class AppFinder
         return app.Pids.Any(pid =>
         {
             Proc p;
-            return all.TryGetValue(pid, out p) && Same(p.File, app.FileName);
+            return all.TryGetValue(pid, out p) && p.Started == app.Started[pid] && Same(p.File, app.FileName);
         });
     }
 }

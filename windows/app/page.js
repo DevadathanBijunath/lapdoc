@@ -136,7 +136,7 @@ function resultPage(d) {
   if (fix && !canAct) page.append(el('p', 'do', fix.title))
   const main = canAct ? fixButton(fix, 'main') : checkAgain('main')
   page.append(el('div', 'row', withKey(main, 'Enter')))
-  page.append(noteLine())
+  page.append(noteLine(), forceButton())
   if (a.more.length) page.append(...moreThings(a.more))
 
   const small = detailsBox(a.details)
@@ -164,12 +164,29 @@ function noteLine() {
   line.setAttribute('role', 'status')
   return line
 }
-function say(text) {
+
+// Under that line, and only while an app that was asked to close is still open.
+function forceButton() {
+  const { stuck } = state
+  const text = stuck ? `Force quit ${nameOf(stuck)}…` : ''
+  const element = button(text, 'inner force', () => askToForce(state.stuck))
+  element.hidden = !stuck
+  return element
+}
+
+// `stuck` is the id of the app it is about, when that may be forced to quit.
+function say(text, stuck = null) {
   state.note = text
-  const line = $('.result:not(.old) .note')
-  if (!line) return
+  state.stuck = stuck
+  const page = $('.result:not(.old)')
+  if (!page) return
+  const line = $('.note', page)
   line.textContent = text
   line.hidden = !text
+  const old = $('.force', page)
+  const hadFocus = old === document.activeElement
+  old.replaceWith(forceButton())
+  if (hadFocus) $('.main', page).focus({ preventScroll: true })
 }
 
 // The other problems, behind one line.

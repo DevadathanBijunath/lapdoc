@@ -22,7 +22,7 @@ extension Finding {
     }
 }
 
-/// One safe step. Nothing here can delete a file or force an app to close.
+/// One safe step. Nothing LapDoc suggests can delete a file or force an app to close.
 public struct Fix: Codable, Equatable, Sendable {
     public enum Action: Codable, Equatable, Sendable {
         case quitApp(bundleID: String, name: String)

@@ -79,7 +79,7 @@ Priority: optional
 Homepage: https://github.com/DevadathanBijunath/lapdoc
 Description: Tells you in plain words why your PC is slow
  A bunny carries the apps that use most of your PC. Drag one off to ask it
- to close. It never force quits, deletes a file or changes a setting.
+ to close. It never deletes a file or changes a setting.
 D
 dpkg-deb --build --root-owner-group "$root" build/downloads/LapDoc-Linux.deb
 
@@ -107,7 +107,7 @@ AutoReqProv: no
 Requires: gjs, gtk4, webkitgtk6.0
 %description
 A bunny carries the apps that use most of your PC. Drag one off to ask it
-to close. It never force quits, deletes a file or changes a setting.
+to close. It never deletes a file or changes a setting.
 %install
 cp -a $PWD/$root/. %{buildroot}/
 %files

@@ -4,7 +4,7 @@
 const $ = (selector, inside = document) => inside.querySelector(selector)
 
 // The program around the page, on Windows and Linux. Missing when the page is opened in a browser.
-// The page can only ask it for a few named things: hello, scene, check, open, close and save.
+// The page can only ask it for a few named things: hello, scene, check, open, close, force and save.
 const native = window.chrome && window.chrome.webview
 const send = message => native && native.postMessage(message)
 
@@ -25,6 +25,7 @@ const state = {
   machine: '',           // such as "Intel Core i5, 8 GB memory"
   reason: '',            // why it is checking again, or empty
   note: '',              // the small line under the main button
+  stuck: null,           // the id of an app that was asked to close and is still open, or null
   isFront: !native,      // the window is the one in use
   isDragging: false,     // a thing is off the pile, so the bunny's canvas covers the whole window
 }

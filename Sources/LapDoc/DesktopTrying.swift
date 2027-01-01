@@ -24,6 +24,12 @@ extension DesktopStage {
         guard act != "ask", act != "keys" else { return }
         try? await Task.sleep(for: .seconds(2.5))
         answer(!act.hasSuffix("keep"))
+        guard act == "force", case .quitApp(let id, let name) = load.fix.action else { return }
+        try? await Task.sleep(for: .seconds(Leaving.patience + 3))
+        askForce(name) { [weak self] in self?.owner?.force(id, name) }
+        try? await Task.sleep(for: .seconds(3))
+        closeNote()
+        owner?.force(id, name)
     }
 
     /// `--try hand` plays a person's mouse through the real touch windows: tap an app and keep it,
