@@ -1,11 +1,16 @@
 #!/bin/bash
 # Updates the newest published AppImage to the one just made, the way AppImageUpdate does it:
-# parts that didn't change come from the old file. Needs zsync, curl and python3.
+# parts that didn't change come from the old file. Needs zsync, curl and lighttpd.
 set -euo pipefail
 cd "$(dirname "$0")/../build/downloads"
 name=LapDoc-x86_64.AppImage
 try=$(mktemp -d)
-python3 -m http.server 8123 --bind 127.0.0.1 > /dev/null 2>&1 &
+cat > "$try/server.conf" <<D
+server.document-root = "$PWD"
+server.bind = "127.0.0.1"
+server.port = 8123
+D
+lighttpd -D -f "$try/server.conf" &
 server=$!
 trap 'kill $server; rm -r "$try"' EXIT
 curl -fsSL --retry 3 -o "$try/old" "https://github.com/DevadathanBijunath/lapdoc/releases/latest/download/$name"
