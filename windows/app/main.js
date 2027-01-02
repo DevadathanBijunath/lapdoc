@@ -113,7 +113,9 @@ function showOnBunny(answer) {
 
 const askBox = $('#ask')
 const yesButton = $('#ask .main')
-const noButton = $('#ask .quiet')
+const noButton = $('#ask [value=no]')
+const forceChoice = $('#ask [value=force]')
+const forceNote = $('#ask .force-note')
 let question = null
 
 // `thing` is the id of what was dragged off, or null.
@@ -122,8 +124,11 @@ function askFirst(fix, thing) {
   question = { fix, thing }
   $('#ask h2').textContent = fix.title
   $('#ask p').textContent = fix.explanation
-  yesButton.textContent = fix.title
   yesButton.hidden = isOnlyAdvice
+  const canForce = fix.action === 'close'            // both ways to stop an app, side by side
+  forceChoice.hidden = forceNote.hidden = !canForce
+  yesButton.textContent = canForce ? 'Close' : fix.title         // the title says which app
+  forceNote.textContent = canForce ? `Force quit stops it at once. You will lose anything you haven't saved in it.` : ''
   noButton.textContent = isOnlyAdvice ? 'OK' : 'Not now'
   askBox.showModal()
   noButton.focus()
@@ -135,16 +140,16 @@ askBox.addEventListener('click', event => {
 askBox.addEventListener('close', () => {
   const asked = question
   const saidYes = askBox.returnValue === 'yes'
+  const saidForce = askBox.returnValue === 'force'
   askBox.returnValue = ''
   question = null
   state.isDragging = false
   if (!asked) return
   const { fix, thing } = asked
-  if (saidYes && fix.action === 'close') {
+  if (saidForce || (saidYes && fix.action === 'force')) {
+    forceApp(fix.id)
+  } else if (saidYes && fix.action === 'close') {
     closeApp(fix)
-  } else if (saidYes && fix.action === 'force') {
-    say(`Stopping ${nameOf(fix.id)}…`)
-    send({ do: 'force', id: fix.id })
   } else {
     if (saidYes) send({ do: 'open', what: fix.action })
     if (thing) pile.putBack(thing)
@@ -159,17 +164,24 @@ const nameIn = fix => fix.title.replace('Close ', '')
 
 function closeApp(fix) {
   const name = nameIn(fix)
-  if (exampleName) {
-    closedExamples.push(fix.id)
-    heardClosed(fix.id, 'closed', `This is an example, so ${name} wasn't really closed.`)
-    return
-  }
+  if (exampleName) return closeExample(fix.id, name)
   say(`Asked ${name} to close…`)
   send({ do: 'close', id: fix.id })
 }
 
-// The last resort. LapDoc never suggests it: the button for it only shows after an app was asked to close,
-// and is still open. The program around the page checks that too.
+function forceApp(id) {
+  const name = nameOf(id)
+  if (exampleName) return closeExample(id, name)
+  say(`Stopping ${name}…`)
+  send({ do: 'force', id })
+}
+
+function closeExample(id, name) {
+  closedExamples.push(id)
+  heardClosed(id, 'closed', `This is an example, so ${name} wasn't really closed.`)
+}
+
+// From the button that shows when an app was asked to close and is still open.
 function askToForce(id) {
   const name = nameOf(id)
   askFirst({
@@ -210,7 +222,10 @@ function heardForced(id, how) {
   const name = nameOf(id)
   if (how === 'closed') heardClosed(id, how, `${name} was stopped, so I checked again.`)
   else if (how === 'gone') heardClosed(id, how)
-  else say(`I couldn't stop ${name}. Restarting your PC will close it.`)
+  else {
+    pile.putBack(id)
+    say(`I couldn't stop ${name}. Restarting your PC will close it.`)
+  }
 }
 
 function whyNotClosed(name, how) {

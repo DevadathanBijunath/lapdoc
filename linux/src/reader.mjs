@@ -474,20 +474,19 @@ export async function close(app) {
   }
   const left = hasWindows ? withDisplay(openWindows) : null
   if (left && !left.length) return 'background'
-  app.mayForce = true
   return 'open'
 }
 
-// ---- force quit: only after an app was asked to close and is still open, and only when the person says so
+// ---- force quit: only when the person chose it, and only for an app that could also be asked to close
 
 const FORCE_LOOKS = 6
 
 /// First the ordinary signal to stop, which lets a program tidy up. A frozen one doesn't hear that,
 /// so three seconds later comes the one nothing can ignore.
-/// Returns closed, gone (it wasn't running any more), refused (it wasn't asked to close first) or open.
+/// Returns closed, gone (it wasn't running any more), refused (not an app that can be closed) or open.
 export async function forceQuit(app) {
   if (!runningIn(app).length) return 'gone'
-  if (!app.mayForce) return 'refused'
+  if (!app.id || !app.canClose) return 'refused'
   for (const signal of ['TERM', 'KILL']) {
     const pids = runningIn(app).map(String)
     if (pids.length) Desktop.startProgram(['sh', '-c', 'kill -s "$@"', 'sh', signal, ...pids])

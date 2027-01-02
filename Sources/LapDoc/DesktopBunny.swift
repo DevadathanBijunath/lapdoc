@@ -284,8 +284,8 @@ import SystemReader
     /// From the menu, so the note may take the keyboard: Return is yes, Escape is no.
     func ask(_ load: Load) { stage.ask(load, keyboard: true) }
 
-    /// They said yes. The app is asked to quit, and nothing flies until it really has.
-    func agreed(_ load: Load) {
+    /// They said yes. The app is asked to quit, or stopped at once, and nothing flies until it is really gone.
+    func agreed(_ load: Load, force isForced: Bool) {
         guard case .quitApp(let id, let name) = load.fix.action else { return }
         isWaitingForApp = true
         guard example == nil else {
@@ -296,6 +296,7 @@ import SystemReader
             }
             return
         }
+        if isForced { return force(id, name) }
         Quitter.ask(id, name) { [weak self] news in self?.hear(news, id, name) }
     }
     private func hear(_ news: Leaving.News, _ id: String, _ name: String) {
@@ -312,10 +313,11 @@ import SystemReader
             Quitter.say(Quitter.stillOpen(name))
         }
     }
-    /// They said yes twice: to closing it, and after it stayed open, to forcing it.
+    /// They chose it in the question, or after the app stayed open.
     func force(_ id: String, _ name: String) {
         Quitter.force(id) { [weak self] isGone in
             if isGone { return self?.hear(.closed, id, name) ?? () }
+            self?.isWaitingForApp = false
             self?.stage.stayed(id)
             self?.stage.say(Quitter.couldNotForce(name))
         }

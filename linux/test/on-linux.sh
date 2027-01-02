@@ -74,7 +74,11 @@ try_closing() {
   check "an app may stay in the background" $run_test background
   end $pid
   dummy frozen
-  check "a frozen app can be forced to quit, but only after asking" $run_test open --force
+  check "a frozen app can be forced to quit after asking" $run_test open --force
+  check "it is really gone" bash -c "! kill -0 $pid 2>/dev/null"
+  end $pid
+  dummy frozen
+  check "a frozen app can be forced to quit right away" $run_test forced
   check "it is really gone" bash -c "! kill -0 $pid 2>/dev/null"
   end $pid
 }

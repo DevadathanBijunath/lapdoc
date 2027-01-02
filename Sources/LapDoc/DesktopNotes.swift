@@ -13,14 +13,14 @@ extension DesktopStage {
         if !keyboard { Quitter.say("Kick out \(load.name)?") }
         stir()
     }
-    func answer(_ yes: Bool) {
+    func answer(_ answer: AskBubble.Answer) {
         guard let load = question else { return }
         question = nil
         closeNote()
-        if yes {
+        if answer != .keep {
             asked = load.id
             if pile.items.first(where: { $0.id == load.id })?.phase == .stacked { bunny.brace(side: side) }
-            owner?.agreed(load)
+            owner?.agreed(load, force: answer == .force)
         } else {
             pile.putBack(load.id)
             owner?.kept()

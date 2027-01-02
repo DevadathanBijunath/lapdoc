@@ -19,8 +19,9 @@ public struct Load: Codable, Equatable, Identifiable, Sendable {
     /// Never a part of macOS, a program without a window, or the disk.
     public var canBeKicked: Bool {
         guard kind == .app, case .quitApp(let id, _) = fix.action else { return false }
-        return !Self.partsOfMacOS.contains(id)
+        return !Self.isPartOfMacOS(id)
     }
+    public static func isPartOfMacOS(_ id: String) -> Bool { partsOfMacOS.contains(id) }
     private static let partsOfMacOS: Set<String> = [
         "com.apple.finder", "com.apple.dock", "com.apple.loginwindow", "com.apple.systemuiserver",
         "com.apple.controlcenter", "com.apple.notificationcenterui", "com.apple.WindowManager",

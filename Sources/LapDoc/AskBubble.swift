@@ -12,11 +12,12 @@ struct Paper: ViewModifier {
     }
 }
 
-/// Asked before anything is kicked out. Return is yes, Escape is no.
+/// Asked before anything is kicked out. Return is quit, Escape is keep.
 struct AskBubble: View {
-    static let size = CGSize(width: 264, height: 158)
+    enum Answer { case quit, force, keep }
+    static let size = CGSize(width: 312, height: 198)
     let load: Load
-    let answer: (Bool) -> Void
+    let answer: (Answer) -> Void
     @AccessibilityFocusState private var focused: Bool
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
@@ -30,11 +31,18 @@ struct AskBubble: View {
                 .lineSpacing(2)
                 .foregroundStyle(Look.soft)
                 .fixedSize(horizontal: false, vertical: true)
+            Text(Quitter.forceNote)
+                .font(.system(size: 13))
+                .lineSpacing(2)
+                .foregroundStyle(Look.soft)
+                .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 8) {
-                Button("Kick it") { answer(true) }
+                Button("Quit") { answer(.quit) }
                     .buttonStyle(NoteButton(main: true))
                     .keyboardShortcut(.defaultAction)
-                Button("Keep it") { answer(false) }
+                Button("Force quit") { answer(.force) }
+                    .buttonStyle(NoteButton())
+                Button("Keep it") { answer(.keep) }
                     .buttonStyle(NoteButton())
                     .keyboardShortcut(.cancelAction)
             }
@@ -77,7 +85,7 @@ struct AskNote: View {
         }
         .padding(.horizontal, 17)
         .padding(.vertical, 14)
-        .frame(width: AskBubble.size.width, alignment: .leading)
+        .frame(width: 264, alignment: .leading)
         .modifier(Paper())
         .accessibilityElement(children: .contain)
     }

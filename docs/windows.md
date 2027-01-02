@@ -5,7 +5,7 @@ The same idea as on the Mac: one button, one plain answer, the bunny under the a
 ## What it can and can't do
 
 - It never deletes a file or changes a setting. It can ask an app to close, the same as pressing its X, or open a Settings page or Task Manager. It asks you first.
-- If an app is still open after it was asked to close, you can choose to force quit it. LapDoc warns you that unsaved work will be lost, and asks once more.
+- When you close an app, you choose between asking it to close normally and force quit. Force quit stops it at once, and LapDoc warns you that unsaved work will be lost.
 - An app can say no, or ask you to save. Then it goes back on the bunny.
 - "Nothing is wrong right now" and "I'm not sure" are real answers. A reading that failed is never treated as fine.
 - It makes no network requests of its own. The one web link, "Buy me a coffee" at the bottom of Details, opens in your browser, and only if you click it. It needs no administrator rights. Its window is drawn by Microsoft's WebView2, which comes with Windows 11 and keeps its working files in `%LOCALAPPDATA%\LapDoc`. To remove LapDoc, delete that folder and the app's folder.

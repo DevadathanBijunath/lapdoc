@@ -23,7 +23,7 @@ extension DesktopStage {
         }
         guard act != "ask", act != "keys" else { return }
         try? await Task.sleep(for: .seconds(2.5))
-        answer(!act.hasSuffix("keep"))
+        answer(act.hasSuffix("keep") ? .keep : act == "force-now" ? .force : .quit)
         guard act == "force", case .quitApp(let id, let name) = load.fix.action else { return }
         try? await Task.sleep(for: .seconds(Leaving.patience + 3))
         askForce(name) { [weak self] in self?.owner?.force(id, name) }
@@ -76,12 +76,12 @@ extension DesktopStage {
         }
         await drag([app()], "tap")
         await wait(1.5)
-        answer(false)
+        answer(.keep)
         await wait(2)
         let a = app()
         await drag(line(a, CGPoint(x: a.x - 200, y: a.y + 220), 9), "throw")
         await wait(1.5)
-        answer(false)
+        answer(.keep)
         await wait(3)
         let b = spot(Point(0, -30))
         await drag(line(b, CGPoint(x: b.x - 500, y: b.y + 40), 40), "carry")

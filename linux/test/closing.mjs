@@ -1,5 +1,5 @@
 // gjs -m linux/test/closing.mjs <expected> [second expected]
-// With --force at the end, an app that stays open is then forced to quit.
+// With --force at the end, an app that stays open is then forced to quit. `forced` does that without asking first.
 // Finds the test window from dummy.mjs, checks what was read about it, and asks it to close.
 import System from 'system'
 import { measure, close, forceQuit } from '../src/reader.mjs'
@@ -27,9 +27,9 @@ for (const wanted of ARGV.filter(word => word !== '--force')) {
   }
   if (Math.abs(dummy.memory - DUMMY_MEMORY) > ALLOWED) fail('its memory is ' + dummy.memory)
   if (!dummy.canClose) fail("it can't be asked")
-  if (await forceQuit(dummy) !== 'refused') fail('it may not be forced before it was asked')
+  if (await forceQuit({ ...dummy, id: null }) !== 'refused') fail('only an app with an id may be forced')
 
-  const how = await close(dummy)
+  const how = wanted === 'forced' ? await forceQuit(dummy).then(how => how === 'closed' ? 'forced' : how) : await close(dummy)
   if (how !== wanted) fail(`it said ${how}, wanted ${wanted}`)
   if (how === 'open' && ARGV.includes('--force')) {
     const forced = await forceQuit(dummy)

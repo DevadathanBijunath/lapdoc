@@ -10,7 +10,7 @@ import SystemReader
     @Published var machine: String?
     /// Result of the last fix, in plain words.
     @Published var note: String?
-    /// An app that was asked to quit and is still open. Only this one may be forced.
+    /// An app that was asked to quit and is still open.
     @Published var stuck: Stuck?
     struct Stuck: Equatable {
         let id: String
@@ -76,9 +76,10 @@ import SystemReader
         }
     }
 
-    /// Runs only after the person confirmed, for an app that was asked and didn't quit.
+    /// Runs only after the person confirmed.
     func force(_ app: Stuck, news: @escaping (Leaving.News) -> Void) {
         stuck = nil
+        if example != nil { return closeExample(app.id, app.name, news) }
         note = "Stopping \(app.name)…"
         Quitter.force(app.id) { [weak self] isGone in
             news(isGone ? .closed : .stillOpen)
@@ -102,18 +103,19 @@ import SystemReader
 
     private func open(_ s: String) { if let u = URL(string: s) { NSWorkspace.shared.open(u) } }
 
+    private func closeExample(_ id: String, _ name: String, _ news: @escaping (Leaving.News) -> Void) {
+        Task {
+            try? await Task.sleep(for: .seconds(0.9))
+            closedExamples.insert(id)
+            news(.closed)
+            checkAgain("This is an example, so \(name) wasn't really closed.")
+        }
+    }
+
     private func quit(_ id: String, _ name: String, _ news: @escaping (Leaving.News) -> Void) {
         note = "Asked \(name) to quit…"
         stuck = nil
-        if example != nil {
-            Task {
-                try? await Task.sleep(for: .seconds(0.9))
-                closedExamples.insert(id)
-                news(.closed)
-                checkAgain("This is an example, so \(name) wasn't really closed.")
-            }
-            return
-        }
+        if example != nil { return closeExample(id, name, news) }
         Quitter.ask(id, name) { [weak self] n in
             news(n)
             switch n {

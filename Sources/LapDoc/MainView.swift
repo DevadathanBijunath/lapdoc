@@ -27,6 +27,11 @@ struct MainView: View {
     struct Question {
         var fix: Fix
         var thing: String?
+        /// The app it would stop, when that may also be forced.
+        var app: Model.Stuck? {
+            guard case .quitApp(let id, let name) = fix.action, !Load.isPartOfMacOS(id) else { return nil }
+            return .init(id: id, name: name)
+        }
     }
     private var scenery: Scenery { Scenery(model.phase) }
 
@@ -95,9 +100,10 @@ struct MainView: View {
             presenting: asking
         ) { q in
             Button(q.fix.title) { agree(q) }
+            if let app = q.app { Button("Force Quit", role: .destructive) { force(app) } }
             Button("Not Now", role: .cancel) { if let t = q.thing { keeper.putBack(t) } }
         } message: {
-            Text($0.fix.explanation)
+            Text($0.app == nil ? $0.fix.explanation : $0.fix.explanation + "\n\n" + Quitter.forceNote)
         }
         .onChange(of: model.stuck) { _, stuck in
             if stuck == nil { forcing = nil }  // it closed by itself meanwhile
@@ -146,6 +152,16 @@ struct MainView: View {
         model.force(app) { $0 == .closed ? keeper.closed(app.id) : keeper.stayed(app.id) }
     }
 
+    private func act(on l: Load, _ answer: AskBubble.Answer) {
+        kicking = nil
+        let question = Question(fix: l.fix, thing: l.id)
+        switch answer {
+        case .keep: keeper.putBack(l.id)
+        case .force: if let app = question.app { force(app) }
+        case .quit: agree(question)
+        }
+    }
+
     /// Next to the app it is about.
     private func note(_ l: Load, _ stage: CGSize, _ window: CGSize) -> some View {
         let k = BunnyStage.scale(stage)
@@ -158,10 +174,7 @@ struct MainView: View {
         let left = f.x + (at.x - half) * k - 18 - size.width
         let x = right + size.width < window.width - 12 ? right : max(12, left)
         let y = min(window.height - size.height - 14, max(44, f.y + at.y * k - 60))
-        return AskBubble(load: l) { yes in
-            kicking = nil
-            if yes { agree(Question(fix: l.fix, thing: l.id)) } else { keeper.putBack(l.id) }
-        }
+        return AskBubble(load: l) { act(on: l, $0) }
         .offset(x: x, y: y).transition(
             still ? .opacity : .scale(scale: 0.9, anchor: .leading).combined(with: .opacity))
     }
@@ -183,12 +196,7 @@ struct MainView: View {
             }
             try? await Task.sleep(for: .seconds(2))
             guard kicking != nil else { return }
-            kicking = nil
-            if act.hasSuffix("keep") {
-                keeper.putBack(l.id)
-            } else {
-                agree(Question(fix: l.fix, thing: l.id))
-            }
+            self.act(on: l, act.hasSuffix("keep") ? .keep : act == "force-now" ? .force : .quit)
             guard act == "force" else { return }
             try? await Task.sleep(for: .seconds(Leaving.patience + 2))
             forcing = model.stuck

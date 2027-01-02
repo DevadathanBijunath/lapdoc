@@ -487,6 +487,9 @@ dialog p {
   line-height: 1.5;
   opacity: 0.9;
 }
+dialog .force-note {
+  margin-top: 8px;
+}
 dialog .row {
   justify-content: flex-end;
 }

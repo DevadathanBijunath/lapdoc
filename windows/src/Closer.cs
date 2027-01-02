@@ -4,7 +4,7 @@ using System.Runtime.InteropServices;
 using System.Threading;
 
 /// Asks an app to close, the same as pressing its X. It can say no, or ask to save.
-/// Only when it is still open after that, and the person says so, can it be forced.
+/// Or stops it at once, when the person chose that.
 static class Closer
 {
     /// It looks this often, for eight seconds, whether the app has gone.
@@ -16,13 +16,6 @@ static class Closer
     /// closed, background (no window, still running), open, refused (Windows blocked the request)
     /// or gone (it wasn't open any more).
     public static string Ask(App app)
-    {
-        string how = AskWindows(app);
-        app.MayForce = how == "open";
-        return how;
-    }
-
-    static string AskWindows(App app)
     {
         var windows = app.Windows
             .Where(w => Native.IsWindow(w) && BelongsTo(w, app) && OpenWindows.IsOrdinary(w))
@@ -48,11 +41,12 @@ static class Closer
     }
 
     /// Stops an app at once, like End task in Task Manager.
-    /// closed, gone (it wasn't running any more), refused (it wasn't asked to close first) or open.
+    /// Only for an app with a window, never a part of Windows: nothing else gets an id.
+    /// closed, gone (it wasn't running any more), refused (not an ordinary app) or open.
     public static string Force(App app)
     {
         if (!AppFinder.StillRunning(app)) return "gone";
-        if (!app.MayForce) return "refused";
+        if (app.Id == null) return "refused";
         // Twice, because one part of an app may start another again while it stops.
         for (int attempt = 0; attempt < 2; attempt++)
         {

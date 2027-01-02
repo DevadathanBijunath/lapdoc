@@ -2,16 +2,19 @@ import AppKit
 import Diagnosis
 
 /// Asks an app to quit, the same as choosing Quit in its menu, and says what really happened.
-/// It can be refused. Only an app that is still open after that can be forced, and only when the person says so.
+/// It can be refused. Or stops it at once, when the person chose that. Never a part of macOS.
 @MainActor enum Quitter {
     /// Asked to quit, and still open.
     private static var stuck: [String: [NSRunningApplication]] = [:]
     private static var waiting: [String: Task<Void, Never>] = [:]
 
-    static func ask(_ id: String, _ name: String, news: @escaping (Leaving.News) -> Void) {
-        let apps = NSRunningApplication.runningApplications(withBundleIdentifier: id).filter {
+    private static func open(_ id: String) -> [NSRunningApplication] {
+        NSRunningApplication.runningApplications(withBundleIdentifier: id).filter {
             $0.activationPolicy == .regular
         }
+    }
+    static func ask(_ id: String, _ name: String, news: @escaping (Leaving.News) -> Void) {
+        let apps = open(id)
         let asked = apps.map { $0.terminate() || $0.isTerminated }
         var leaving = Leaving(id: id, name: name, at: ProcessInfo.processInfo.systemUptime)
         // macOS slows down apps it thinks nobody is using, and then the news would come late.
@@ -33,10 +36,10 @@ import Diagnosis
             }
         }
     }
-    /// The last resort: stops it at once, like Force Quit in the Apple menu.
-    /// Does nothing unless it was asked to quit first. `done` hears whether it is gone.
+    /// Stops it at once, like Force Quit in the Apple menu. `done` hears whether it is gone.
     static func force(_ id: String, done: @escaping (Bool) -> Void) {
-        guard let apps = stuck.removeValue(forKey: id) else { return done(false) }
+        guard !Load.isPartOfMacOS(id) else { return done(false) }
+        let apps = stuck.removeValue(forKey: id) ?? open(id)
         waiting.removeValue(forKey: id)?.cancel()
         Task {
             for app in apps where !app.isTerminated { app.forceTerminate() }
@@ -47,6 +50,8 @@ import Diagnosis
             done(false)
         }
     }
+    /// Under the question, next to the button for it.
+    static let forceNote = "Force quit stops it at once. You will lose anything you haven't saved in it."
     static func forceWarning(_ name: String) -> String {
         "This stops \(name) at once, without asking it. You will lose anything you haven't saved in it. "
             + "Look at its window first: it may only be waiting for your answer."

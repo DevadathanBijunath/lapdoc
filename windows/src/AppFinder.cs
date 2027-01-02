@@ -8,7 +8,7 @@ using System.Runtime.InteropServices;
 /// An app and all its helpers, counted together.
 class App
 {
-    /// Id is only set for what has a window, so only that can be asked to close.
+    /// Id is only set for what has a window, so only that can be closed.
     public string Id, Name, Path, UserModelId, FileName;
     /// app, browser, tool (no window), system, or a chore of Windows: indexing, scanning or updating.
     public string Kind;
@@ -18,8 +18,6 @@ class App
     public List<uint> Pids = new List<uint>();
     /// When each of those started. Windows uses process ids again, and this tells them apart.
     public Dictionary<uint, long> Started = new Dictionary<uint, long>();
-    /// It was asked to close and is still open.
-    public bool MayForce;
     public List<IntPtr> Windows = new List<IntPtr>();
 }
 
